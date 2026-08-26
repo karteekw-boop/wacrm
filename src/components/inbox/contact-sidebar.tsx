@@ -18,8 +18,11 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format } from "date-fns";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
 
 interface ContactSidebarProps {
   contact: Contact | null;
@@ -36,14 +39,18 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const [tags, setTags] = useState<(Tag & { contact_tag_id: string })[]>([]);
   const [newNote, setNewNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
+  const [allTags, setAllTags] = useState<Tag[]>([]);
+  const [savingTag, setSavingTag] = useState(false);
+  const [tagPopoverOpen, setTagPopoverOpen] = useState(false);
 
   const fetchContactData = useCallback(async () => {
     if (!contact) return;
 
     const supabase = createClient();
 
-    // Fetch deals, notes, and tags in parallel
-    const [dealsRes, notesRes, tagsRes] = await Promise.all([
+    // Fetch deals, notes, tags, and the full tag list (for the add-tag
+    // picker) in parallel.
+    const [dealsRes, notesRes, tagsRes, allTagsRes] = await Promise.all([
       supabase
         .from("deals")
         .select("*, stage:pipeline_stages(*)")
@@ -58,6 +65,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
         .from("contact_tags")
         .select("id, tag_id, tags(*)")
         .eq("contact_id", contact.id),
+      supabase.from("tags").select("*").order("name"),
     ]);
 
     if (dealsRes.data) setDeals(dealsRes.data);
@@ -71,7 +79,33 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
         }));
       setTags(mapped);
     }
+    if (allTagsRes.data) setAllTags(allTagsRes.data);
   }, [contact]);
+
+  // Add or remove a tag from this contact, mirroring the same toggle
+  // pattern used on the Contacts page (src/lib/contacts/tag-api.ts) so
+  // the two surfaces stay in sync with the same backend calls.
+  async function toggleTag(tagId: string) {
+    if (!contact) return;
+    setSavingTag(true);
+    const isSelected = tags.some((t) => t.id === tagId);
+    try {
+      if (isSelected) {
+        const existing = tags.find((t) => t.id === tagId);
+        if (existing) await deleteContactTag(contact.id, tagId);
+        setTags((prev) => prev.filter((t) => t.id !== tagId));
+      } else {
+        await addContactTag(contact.id, tagId);
+        const tagDef = allTags.find((t) => t.id === tagId);
+        if (tagDef) {
+          setTags((prev) => [...prev, { ...tagDef, contact_tag_id: tagId }]);
+        }
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : tSidebar("tagUpdateFailed"));
+    }
+    setSavingTag(false);
+  }
 
   // Load on contact change. setContactData/setTags run inside async
   // Supabase callbacks, not synchronously in the effect body.
@@ -183,9 +217,59 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
 
           {/* Tags */}
           <div>
-            <div className="flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              <TagIcon className="h-3 w-3" />
-              {tSidebar("tags")}
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                <TagIcon className="h-3 w-3" />
+                {tSidebar("tags")}
+              </div>
+              <Popover open={tagPopoverOpen} onOpenChange={setTagPopoverOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-5 w-5"
+                    aria-label={tSidebar("addTag")}
+                  >
+                    <Plus className="h-3 w-3" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-64" align="end">
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    {tSidebar("clickTagDesc")}
+                  </p>
+                  {allTags.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      {tSidebar("noTagsAvailable")}
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {allTags.map((tag) => {
+                        const selected = tags.some((t) => t.id === tag.id);
+                        return (
+                          <button
+                            key={tag.id}
+                            onClick={() => toggleTag(tag.id)}
+                            disabled={savingTag}
+                            className={cn(
+                              "inline-flex items-center rounded-full px-3 py-1 text-xs font-medium transition-all cursor-pointer",
+                              selected
+                                ? "ring-2 ring-primary ring-offset-1 ring-offset-border"
+                                : "opacity-50 hover:opacity-80"
+                            )}
+                            style={{
+                              backgroundColor: `${tag.color}20`,
+                              color: tag.color,
+                            }}
+                          >
+                            {selected && <Check className="mr-1 h-3 w-3" />}
+                            {tag.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </PopoverContent>
+              </Popover>
             </div>
             <div className="mt-2 flex flex-wrap gap-1">
               {tags.length === 0 ? (
