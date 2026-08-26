@@ -223,15 +223,11 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
                 {tSidebar("tags")}
               </div>
               <Popover open={tagPopoverOpen} onOpenChange={setTagPopoverOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-5 w-5"
-                    aria-label={tSidebar("addTag")}
-                  >
-                    <Plus className="h-3 w-3" />
-                  </Button>
+                <PopoverTrigger
+                  className="flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                  aria-label={tSidebar("addTag")}
+                >
+                  <Plus className="h-3 w-3" />
                 </PopoverTrigger>
                 <PopoverContent className="w-64" align="end">
                   <p className="mb-2 text-xs text-muted-foreground">
