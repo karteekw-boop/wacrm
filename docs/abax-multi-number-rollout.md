@@ -1,0 +1,17 @@
+# ABAX Connect multi-number rollout
+
+## Foundation (071, not deployed)
+The legacy one-config-per-workspace restriction remains intact. The channel registry contains metadata only. Existing configured phone numbers are seeded as legacy primary channels. New channel tables are server-only, with RLS enabled and no client grants. Conversation and campaign associations enforce the same workspace through composite foreign keys. Assignment records are not sufficient authorization on their own.
+
+Existing message history is not assigned to a number merely because the current configuration exists. Historical attribution must be reviewed (a number may have changed). No historical data, pending jobs, or Meta configuration is modified in this increment.
+
+## Activation gates
+1. Establish immutable channel identity and verified credentials for each enabled sender. Reconcile the registry against current config under a transaction. Keep credentials server-side; no tokens in browser responses.
+2. Use channel-specific conversation identity (account, channel, contact), with explicit handling of historical unknowns, concurrent webhook delivery, message statuses, reply windows, reactions, media, and idempotency. Shared contact identity remains account-scoped.
+3. Resolve outbound sender from conversation or explicit campaign selection; never silently fall back to a different number. Use the same checks for retries, scheduled sends, API/MCP endpoints, automations, flows, and AI.
+4. Resolve template eligibility by WABA and sender, preserving language and Meta template identity. Keep scheduled work pinned to its original channel.
+5. Enforce channel access for each employee against current membership and role, across RLS, service-role handlers, realtime, dashboard aggregates, media, exports, and notifications. Revoke access on membership removal. Test negative cases.
+6. Build number management, channel filter, and sender selection UI only after backend enforcement. Keep secondary activation disabled until all routes pass integration and tenant isolation tests.
+7. Test with an additional verified Meta number and an authorized test recipient. Only then consider enabling a second number in production.
+
+This is not a complete multi-number implementation. The current live configuration, contact database, and legacy send/receive routes are intentionally unchanged. Do not remove the legacy uniqueness constraint in isolation. Do not resume historical campaigns or automations as part of rollout.

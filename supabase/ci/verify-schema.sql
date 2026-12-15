@@ -247,6 +247,26 @@ BEGIN
     RAISE EXCEPTION 'normalize_storage_media_urls triggers are missing — migration 069 did not apply';
   END IF;
 
+  -- Multi-number foundation: legacy routing must remain single-number.
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.whatsapp_config'::regclass
+      AND conname='whatsapp_config_account_id_key') THEN
+    RAISE EXCEPTION 'Legacy single-number constraint removed before routing cutover';
+  END IF;
+  IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='public' AND c.relname IN ('whatsapp_channels',
+      'whatsapp_channel_conversations','whatsapp_channel_broadcasts',
+      'whatsapp_channel_assignments') AND c.relrowsecurity) <> 4 THEN
+    RAISE EXCEPTION 'Multi-number foundation missing or RLS disabled';
+  END IF;
+  IF EXISTS (SELECT 1 FROM unnest(ARRAY['public.whatsapp_channels',
+      'public.whatsapp_channel_conversations','public.whatsapp_channel_broadcasts',
+      'public.whatsapp_channel_assignments']) AS t(name)
+      WHERE has_table_privilege('anon', t.name, 'SELECT,INSERT,UPDATE,DELETE')
+         OR has_table_privilege('authenticated', t.name, 'SELECT,INSERT,UPDATE,DELETE')) THEN
+    RAISE EXCEPTION 'Client access to unfinished channel registry is enabled';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;
