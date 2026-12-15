@@ -142,7 +142,7 @@ function DashboardPageInner() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-[1600px] space-y-6 pb-4">
       <OverviewHeader
         data={data}
         now={now}
@@ -155,14 +155,21 @@ function DashboardPageInner() {
         <SetupChecklist setup={data.setup} />
       ) : (
         <>
-          <AttentionRow data={data} now={now} onlineCount={onlineCount} />
-          <KpiRow data={data} currency={defaultCurrency} />
-
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+          <section className="space-y-3" aria-labelledby="overview-performance">
+            <h2 id="overview-performance" className="text-sm font-semibold text-foreground">{t('sections.performance')}</h2>
+            <KpiRow data={data} currency={defaultCurrency} />
+          </section>
+          <section className="min-w-0 space-y-3" aria-labelledby="overview-attention">
+            <h2 id="overview-attention" className="text-sm font-semibold text-foreground">{t('sections.attention')}</h2>
+            <AttentionRow data={data} now={now} onlineCount={onlineCount} />
+          <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
             <MessageVolumeCard data={data} />
             <ReplyQueueCard data={data} now={now} />
           </div>
 
+          </section>
+          <section className="space-y-3" aria-labelledby="overview-business">
+            <h2 id="overview-business" className="text-sm font-semibold text-foreground">{t('sections.business')}</h2>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
             <PipelineCard data={data} currency={defaultCurrency} />
             <TeamCard data={data} now={now} />
@@ -172,6 +179,7 @@ function DashboardPageInner() {
           </div>
 
           <ActivityFeed items={activity} loading={activityLoading} />
+          </section>
         </>
       )}
     </div>

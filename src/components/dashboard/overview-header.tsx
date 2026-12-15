@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { Briefcase, ChevronDown, Plus, Radio, UserPlus, Zap } from 'lucide-react'
-import { useTranslations } from 'next-intl'
+import { useFormatter, useTranslations } from 'next-intl'
 
 import { buttonVariants } from '@/components/ui/button'
 import {
@@ -51,6 +51,7 @@ export function OverviewHeader({
   onRangeChange: (range: OverviewRange) => void
 }) {
   const t = useTranslations('Dashboard.overview.header')
+  const format = useFormatter()
   const router = useRouter()
   const formatDuration = useFormatDuration()
   const firstName = name?.trim().split(/\s+/)[0] || null
@@ -68,11 +69,12 @@ export function OverviewHeader({
   }
 
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="flex flex-wrap items-end justify-between gap-5 rounded-xl border border-border bg-card p-4 sm:p-6">
       <div className="min-w-0">
+        <p className="mb-2 text-xs font-medium text-muted-foreground">{format.dateTime(new Date(now), { weekday: "long", day: "numeric", month: "long" })}</p>
         {data ? (
           <>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground">
+            <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
               {firstName
                 ? t(`greeting.${partOfDay(new Date(now))}`, { name: firstName })
                 : t(`greetingNoName.${partOfDay(new Date(now))}`)}
