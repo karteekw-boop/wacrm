@@ -30,8 +30,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const metadata: Metadata = {
   title: {
-    default: "Abaxwat",
-    template: "%s — Abaxwat",
+    default: "ABAX Connect",
+    template: "%s — ABAX Connect",
   },
   robots: {
     index: false,
@@ -48,7 +48,7 @@ const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#020617",
+  themeColor: "#17263c",
   colorScheme: "dark light",
 };
 

@@ -22,7 +22,7 @@ export default function Icon() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#059669", // Abaxwat emerald
+          background: "#4169df", // ABAX Connect royal blue
           borderRadius: 6,
         }}
       >
