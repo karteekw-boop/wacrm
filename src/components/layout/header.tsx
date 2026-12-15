@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
-import { LogOut, Menu, Settings as SettingsIcon, User } from "lucide-react";
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings as SettingsIcon, User } from "lucide-react";
 import {
   Avatar,
   AvatarFallback,
@@ -27,6 +27,8 @@ const pageTitles: Record<string, string> = {
   "/broadcasts": "broadcasts",
   "/automations": "automations",
   "/settings": "settings",
+  "/flows": "flows",
+  "/agents": "aiAgents",
 };
 
 function getPageTitleKey(pathname: string): string {
@@ -41,12 +43,15 @@ interface HeaderProps {
   /** Wired to the shell's drawer state. Used only on mobile — the
    *  hamburger button is hidden on lg+. */
   onOpenSidebar?: () => void;
+  desktopCollapsed?: boolean;
+  onToggleDesktop?: () => void;
 }
 
 import { useTranslations } from "next-intl";
 
-export function Header({ onOpenSidebar }: HeaderProps) {
+export function Header({ onOpenSidebar, desktopCollapsed = false, onToggleDesktop }: HeaderProps) {
   const t = useTranslations("Header");
+  const navT = useTranslations("Sidebar");
   const pathname = usePathname();
   const { profile, signOut } = useAuth();
   const titleKey = getPageTitleKey(pathname);
@@ -68,8 +73,11 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         >
           <Menu className="h-5 w-5" />
         </button>
+        <button type="button" onClick={onToggleDesktop} aria-expanded={!desktopCollapsed} aria-label={desktopCollapsed ? t("openMenu") : navT("closeMenu")} title={desktopCollapsed ? t("openMenu") : navT("closeMenu")} className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:flex">
+          {desktopCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+        </button>
         <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
-          {t(titleKey as string)}
+          {navT(titleKey as string)}
         </h1>
       </div>
 

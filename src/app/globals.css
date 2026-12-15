@@ -291,3 +291,15 @@ html[data-theme="cobalt"] {
 .abax-sidebar nav a[aria-current="page"]::before { content: ""; position: absolute; inset-block: 6px; inset-inline-start: 0; width: 3px; background: #81a2ff; border-radius: 3px; }
 html[data-mode="light"] .abax-chat-outgoing { --primary-foreground: #274575; background: #e5edff; color: #274575; border: 1px solid #d4e0fb; }
 html[data-mode="light"] .abax-chat-incoming { background: #fff; border: 1px solid #e0e6ef; }
+
+/* Compact desktop navigation. The mobile drawer retains full labels. */
+@media (min-width: 64rem) {
+  .abax-sidebar-collapsed { width: 4.5rem; }
+  .abax-sidebar-collapsed .abax-sidebar-label, .abax-sidebar-collapsed .abax-sidebar-account { display: none; }
+  .abax-sidebar-collapsed nav { padding-inline: .5rem; }
+  .abax-sidebar-collapsed nav a { justify-content: center; min-height: 2.75rem; padding-inline: .5rem; }
+  .abax-sidebar-collapsed .abax-brand-link { margin-inline: auto; }
+  .abax-sidebar-collapsed .abax-sidebar-profile { justify-content: center; padding-inline: 0; }
+  .abax-sidebar-collapsed .abax-sidebar-unread { position: absolute; inset-inline-end: .375rem; top: .375rem; }
+  .abax-sidebar-collapsed .abax-sidebar-count { position: absolute; inset-inline-end: .125rem; top: .125rem; min-width: 1rem; height: 1rem; font-size: 9px; }
+}

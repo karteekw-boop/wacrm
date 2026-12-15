@@ -108,6 +108,11 @@
       "title": "Aún no hay datos suficientes"
     },
     "overview": {
+      "sections": {
+        "performance": "Resumen de rendimiento",
+        "attention": "Atención y mensajes",
+        "business": "Actividad comercial"
+      },
       "loadFailed": "No se pudo cargar el panel.",
       "retry": "Reintentar",
       "header": {

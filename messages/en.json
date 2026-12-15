@@ -108,6 +108,11 @@
       "title": "Not enough data yet"
     },
     "overview": {
+      "sections": {
+        "performance": "Performance overview",
+        "attention": "Attention & messaging",
+        "business": "Business activity"
+      },
       "loadFailed": "Couldn't load the dashboard.",
       "retry": "Try again",
       "header": {

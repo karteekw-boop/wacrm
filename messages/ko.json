@@ -108,6 +108,11 @@
       "title": "아직 데이터가 충분하지 않습니다"
     },
     "overview": {
+      "sections": {
+        "performance": "성과 개요",
+        "attention": "확인 필요 및 메시지",
+        "business": "비즈니스 활동"
+      },
       "loadFailed": "대시보드를 불러오지 못했습니다.",
       "retry": "다시 시도",
       "header": {
