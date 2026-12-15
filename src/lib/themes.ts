@@ -23,9 +23,9 @@ export const THEME_IDS = [
 
 export type ThemeId = (typeof THEME_IDS)[number];
 
-export const DEFAULT_THEME: ThemeId = "emerald";
+export const DEFAULT_THEME: ThemeId = "cobalt";
 
-export const STORAGE_KEY = "wacrm.theme";
+export const STORAGE_KEY = "abax-connect.theme";
 
 /**
  * MODE — the light/dark dimension, orthogonal to the accent theme.
@@ -43,7 +43,7 @@ export const MODES = ["light", "dark"] as const;
 
 export type Mode = (typeof MODES)[number];
 
-export const DEFAULT_MODE: Mode = "dark";
+export const DEFAULT_MODE: Mode = "light";
 
 export const MODE_STORAGE_KEY = "wacrm.mode";
 
@@ -83,7 +83,7 @@ export const THEMES: ReadonlyArray<ThemeMeta> = [
     id: "cobalt",
     name: "Cobalt",
     tagline: "Clean B2B-SaaS blue — calm and product-y.",
-    swatch: "oklch(0.585 0.2 254)",
+    swatch: "#4169df",
   },
   {
     id: "amber",

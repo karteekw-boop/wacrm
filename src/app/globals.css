@@ -243,3 +243,51 @@ html[data-theme="rose"] {
     @apply font-sans;
   }
 }
+
+/* ABAX Connect – Concept 02. Existing semantic tokens and accent choices remain available. */
+html[data-mode="light"] {
+  --background: #f5f6f9;
+  --foreground: #17263c;
+  --card: #ffffff;
+  --card-foreground: #17263c;
+  --card-2: #f6f8fb;
+  --popover: #ffffff;
+  --popover-foreground: #17263c;
+  --muted: #edf1f6;
+  --muted-foreground: #586b84;
+  --secondary: #eef2f7;
+  --secondary-foreground: #344760;
+  --accent: #eaf0f8;
+  --accent-foreground: #233850;
+  --border: #e0e6ef;
+  --input: #d9e1ec;
+  --status-good: #16734d;
+}
+html[data-theme="cobalt"] {
+  --primary: #4169df;
+  --primary-foreground: #ffffff;
+  --primary-hover: #3458c3;
+  --primary-soft: #4169df1f;
+  --primary-soft-2: #4169df38;
+  --ring: #4169df;
+  --chart-1: #4169df;
+  --chart-2: #18895c;
+  --sidebar-primary: #4169df;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #81a2ff;
+}
+.abax-sidebar {
+  --card: #17263c;
+  --foreground: #f6f8fc;
+  --muted: #293e5a;
+  --muted-foreground: #c0cee0;
+  --border: #34465f;
+  --primary: #81a2ff;
+  --primary-foreground: #17263c;
+  background: #17263c;
+  color: #f6f8fc;
+}
+.abax-sidebar nav a[aria-current="page"] { background: #334b78; color: #fff; }
+.abax-sidebar nav a[aria-current="page"]::before { content: ""; position: absolute; inset-block: 6px; inset-inline-start: 0; width: 3px; background: #81a2ff; border-radius: 3px; }
+html[data-mode="light"] .abax-chat-outgoing { --primary-foreground: #274575; background: #e5edff; color: #274575; border: 1px solid #d4e0fb; }
+html[data-mode="light"] .abax-chat-incoming { background: #fff; border: 1px solid #e0e6ef; }
