@@ -21,8 +21,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import {
-  sanitizePhoneForMeta,
-  isValidE164,
+  parseInternationalPhone,
   phoneVariants,
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
@@ -64,6 +63,7 @@ interface PlannedRecipient {
 
 export interface BroadcastPlan {
   broadcastId: string;
+  accountId: string;
   templateName: string;
   templateLanguage: string;
   phoneNumberId: string;
@@ -72,6 +72,10 @@ export interface BroadcastPlan {
   planned: PlannedRecipient[];
   /** Phones rejected up front (invalid E.164) — counted as failed. */
   rejected: number;
+}
+
+export interface CreatedBroadcastPlan extends BroadcastPlan {
+  duplicates: number;
 }
 
 const MAX_RECIPIENTS = 1000;
@@ -87,7 +91,7 @@ export async function createBroadcast(
   accountId: string,
   auditUserId: string,
   params: CreateBroadcastParams
-): Promise<BroadcastPlan> {
+): Promise<CreatedBroadcastPlan> {
   const { name, templateName, recipients } = params;
 
   if (!templateName) {
@@ -143,16 +147,20 @@ export async function createBroadcast(
 
   // Resolve each recipient to a contact. Invalid phones are dropped
   // (counted as rejected) rather than aborting the whole broadcast.
+  // `to` is raw integrator input, so the leading `+` is required — a
+  // national-format number would otherwise be delivered to whichever
+  // country its leading digits spell (issue #586).
   const resolved: { contactId: string; phone: string; params: string[] }[] = [];
   let rejected = 0;
   for (const r of recipients) {
-    const sanitized = sanitizePhoneForMeta(typeof r.to === 'string' ? r.to : '');
-    if (!isValidE164(sanitized)) {
+    const to = typeof r.to === 'string' ? r.to : '';
+    const sanitized = parseInternationalPhone(to);
+    if (!sanitized) {
       rejected++;
       continue;
     }
     const { id } = await findOrCreateContact(db, accountId, auditUserId, {
-      phone: sanitized,
+      phone: to,
     });
     resolved.push({
       contactId: id,
@@ -178,7 +186,7 @@ export async function createBroadcast(
   if (deduped.length === 0) {
     throw new BroadcastError(
       'bad_request',
-      'No recipients had a valid E.164 phone number',
+      'No recipients had a valid international phone number (leading + and country code, e.g. +14155550123)',
       400
     );
   }
@@ -232,6 +240,7 @@ export async function createBroadcast(
 
   return {
     broadcastId,
+    accountId,
     templateName,
     templateLanguage: resolvedTemplate.language,
     phoneNumberId: config.phone_number_id,
@@ -239,6 +248,7 @@ export async function createBroadcast(
     templateRow,
     planned,
     rejected,
+    duplicates: resolved.length - deduped.length,
   };
 }
 
@@ -270,6 +280,7 @@ export async function deliverBroadcast(
           phoneNumberId: plan.phoneNumberId,
           accessToken: plan.accessToken,
           to: variant,
+          accountId: plan.accountId,
           templateName: plan.templateName,
           language: plan.templateLanguage,
           template: plan.templateRow ?? undefined,

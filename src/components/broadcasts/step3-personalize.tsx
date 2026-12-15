@@ -14,6 +14,9 @@ import {
 } from '@/components/ui/select';
 import { ArrowLeft, ArrowRight, Eye, ImageIcon, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { extractTemplateVariables } from '@/lib/whatsapp/template-validators';
+import { CONTACT_VARIABLE_FIELDS, contactVariableValue } from '@/lib/broadcast-variables';
+import { isSendableMediaUrl } from '@/lib/storage/media-ref';
 
 type VariableType = 'static' | 'field' | 'custom_field';
 
@@ -39,21 +42,6 @@ type MediaHeaderType = (typeof MEDIA_HEADER_TYPES)[number];
 function isMediaHeaderType(value: unknown): value is MediaHeaderType {
   return MEDIA_HEADER_TYPES.includes(value as MediaHeaderType);
 }
-
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const u = new URL(value);
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
-const contactFields = [
-  { value: 'name', labelKey: 'name' },
-  { value: 'phone', labelKey: 'phone' },
-  { value: 'email', labelKey: 'email' },
-];
 
 const SAMPLE_CONTACT: Contact = {
   id: 'sample',
@@ -128,11 +116,11 @@ export function Step3Personalize({
     };
   }, []);
 
-  const placeholders = useMemo(() => {
-    const matches = template.body_text.match(/\{\{(\d+)\}\}/g);
-    if (!matches) return [];
-    return [...new Set(matches)].sort();
-  }, [template.body_text]);
+  // Positional {{1}} or named {{customer_name}} placeholders.
+  const placeholders = useMemo(
+    () => extractTemplateVariables(template.body_text).map((k) => `{{${k}}}`),
+    [template.body_text],
+  );
 
   // Templates with an IMAGE/VIDEO/DOCUMENT header need a media URL at
   // send time — Meta requires the media component on every delivery and
@@ -157,7 +145,7 @@ export function Step3Personalize({
     if (!mediaHeaderType) return null;
     const value = headerMediaUrl.trim();
     if (!value) return 'missing';
-    if (!isValidHttpUrl(value)) return 'invalid';
+    if (!isSendableMediaUrl(value)) return 'invalid';
     return null;
   }, [mediaHeaderType, headerMediaUrl]);
 
@@ -189,10 +177,15 @@ export function Step3Personalize({
 
   /**
    * Substitute placeholders using the first real contact where
-   * possible. Placeholders keyed by "{{N}}" map to variable key "N".
+   * possible. Placeholders keyed by "{{N}}" or "{{name}}" map to
+   * variable key "N" / "name".
    */
   const previewText = useMemo(() => {
-    const contact = firstContact ?? SAMPLE_CONTACT;
+    const contact = firstContact ?? {
+      ...SAMPLE_CONTACT,
+      name: t('personalize.sampleName'),
+      company: t('personalize.sampleCompany'),
+    };
     const customValues = firstContact
       ? firstContactCustomValues
       : new Map<string, string>();
@@ -207,13 +200,7 @@ export function Step3Personalize({
         if (mapping.type === 'static' && mapping.value) {
           replacement = mapping.value;
         } else if (mapping.type === 'field' && mapping.value) {
-          const fieldMap: Record<string, string | undefined> = {
-            name: contact.name,
-            phone: contact.phone,
-            email: contact.email,
-            company: contact.company,
-          };
-          replacement = fieldMap[mapping.value] ?? placeholder;
+          replacement = contactVariableValue(contact, mapping.value) ?? placeholder;
         } else if (mapping.type === 'custom_field' && mapping.value) {
           replacement = customValues.get(mapping.value) || placeholder;
         }
@@ -227,6 +214,7 @@ export function Step3Personalize({
     placeholders,
     firstContact,
     firstContactCustomValues,
+    t,
   ]);
 
   const previewLabel = firstContact
@@ -270,15 +258,15 @@ export function Step3Personalize({
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={headerMediaUrl.trim()}
-                alt="Header preview"
+                alt={t('personalize.headerPreviewAlt')}
                 className="mt-3 max-h-40 rounded-lg border border-border object-contain"
               />
             )}
           {headerMediaError && (
             <p className="mt-1.5 text-xs text-amber-300">
               {headerMediaError === 'missing'
-                ? 'A media URL is required to send this template.'
-                : 'Enter a valid http(s) URL.'}
+                ? t('personalize.mediaUrlRequired')
+                : t('personalize.mediaUrlInvalid')}
             </p>
           )}
         </div>
@@ -344,7 +332,7 @@ export function Step3Personalize({
                         onChange={(e) =>
                           updateVariable(key, { value: e.target.value })
                         }
-                        placeholder="Enter value..."
+                        placeholder={t('personalize.enterValue')}
                         className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
                       />
                     ) : mapping.type === 'field' ? (
@@ -358,9 +346,9 @@ export function Step3Personalize({
                           <SelectValue placeholder={t('personalize.selectContactField')} />
                         </SelectTrigger>
                         <SelectContent className="border-border bg-popover">
-                          {contactFields.map((field) => (
-                            <SelectItem key={field.value} value={field.value}>
-                              {t(`personalize.fieldMap.${field.labelKey}`)}
+                          {CONTACT_VARIABLE_FIELDS.map((field) => (
+                            <SelectItem key={field} value={field}>
+                              {t(`personalize.fieldMap.${field}`)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -376,10 +364,10 @@ export function Step3Personalize({
                           <SelectValue
                             placeholder={
                               loadingFields
-                                ? 'Loading…'
+                                ? t('personalize.loadingFields')
                                 : customFields.length === 0
-                                  ? 'No custom fields'
-                                  : 'Select custom field…'
+                                  ? t('personalize.noCustomFields')
+                                  : t('personalize.selectCustomField')
                             }
                           />
                         </SelectTrigger>
@@ -422,11 +410,10 @@ export function Step3Personalize({
 
       {unmappedKeys.length > 0 && (
         <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-          Map every placeholder before continuing — still missing{' '}
-          <span className="font-mono font-semibold">
-            {unmappedKeys.join(', ')}
-          </span>
-          . Otherwise those placeholders will ship to Meta as empty strings.
+          {t.rich('personalize.unmappedWarning', {
+            keys: unmappedKeys.join(', '),
+            mono: (chunks) => <span className="font-mono font-semibold">{chunks}</span>,
+          })}
         </div>
       )}
 

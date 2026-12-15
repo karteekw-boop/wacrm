@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install the Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
           # Pinned rather than `latest`: this check is infrastructure,
           # and a CLI release changing behaviour should be a deliberate
@@ -69,3 +69,16 @@ jobs:
       # just the absence of an error.
       - name: Verify the resulting schema
         run: supabase db query --local --file supabase/ci/verify-schema.sql
+
+      - name: Check grants on a project without default privileges
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          cat supabase/ci/new-project-grants-before.sql \
+            supabase/migrations/064_explicit_api_grants.sql \
+            supabase/ci/new-project-grants-after.sql \
+            | docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1
+
+      - name: Check tenant write boundaries
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/tenant-write-checks.sql
