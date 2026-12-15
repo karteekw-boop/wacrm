@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     const draft = parseChannelDraft(body)
     if (!draft) return response({ error: 'Enter a valid name, Meta Phone Number ID and WABA ID.' }, 400)
     const db = supabaseAdmin()
-    const { data: existing, error: lookupError } = await db.from('whatsapp_config').select('id').eq('phone_number_id', draft.phone_number_id).maybeSingle()
+    const { data: existing, error: lookupError } = await db.from('whatsapp_config').select('id').eq('account_id', accountId).eq('phone_number_id', draft.phone_number_id).maybeSingle()
     if (lookupError) return response({ error: 'Unable to check number availability.' }, 500)
     if (existing) return response({ error: 'This number is already configured.' }, 409)
     const { data, error } = await db.from('whatsapp_channels').insert({ ...draft, account_id: accountId, state: 'pending', is_primary: false }).select(columns).single()

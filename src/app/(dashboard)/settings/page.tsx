@@ -44,7 +44,7 @@ export default function SettingsPage() {
 function SettingsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { defaultCurrency } = useAuth();
+  const { defaultCurrency, accountId } = useAuth();
   const { mode } = useTheme();
   const t = useTranslations('Settings');
 
@@ -76,7 +76,7 @@ function SettingsPageInner() {
     profile: <ProfileForm />,
     security: <SecurityPanel />,
     appearance: <AppearancePanel />,
-    whatsapp: <><WhatsAppChannelInventory key="inventory" /><WhatsAppConfig /></>,
+    whatsapp: <><WhatsAppChannelInventory key={accountId ?? "no-account"} /><WhatsAppConfig /></>,
     templates: <TemplateManager />,
     'quick-replies': <QuickRepliesManager />,
     fields: <FieldsAndTagsPanel />,

@@ -15,3 +15,6 @@ Existing message history is not assigned to a number merely because the current 
 7. Test with an additional verified Meta number and an authorized test recipient. Only then consider enabling a second number in production.
 
 This is not a complete multi-number implementation. The current live configuration, contact database, and legacy send/receive routes are intentionally unchanged. Do not remove the legacy uniqueness constraint in isolation. Do not resume historical campaigns or automations as part of rollout.
+
+## Staged administration
+The administrator-only number inventory at Settings → WhatsApp can save and remove pending metadata. It never accepts tokens or PINs, connects to Meta, or grants access to a sender. Pending metadata is not proof of phone ownership and does not reserve a number across workspaces. The live primary status is read from legacy configuration; reconcile metadata at activation. Secondary sending remains blocked by the legacy constraint. The staged inventory must not be represented as production routing.

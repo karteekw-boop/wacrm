@@ -16,8 +16,8 @@ CREATE TABLE IF NOT EXISTS public.whatsapp_channels (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_whatsapp_channels_primary
   ON public.whatsapp_channels(account_id) WHERE is_primary AND state <> 'retired';
-CREATE UNIQUE INDEX IF NOT EXISTS uq_whatsapp_channels_nonretired_phone
-  ON public.whatsapp_channels(phone_number_id) WHERE state <> 'retired';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_whatsapp_channels_legacy_phone
+  ON public.whatsapp_channels(phone_number_id) WHERE state = 'legacy';
 
 INSERT INTO public.whatsapp_channels (account_id, phone_number_id, waba_id, state, is_primary)
 SELECT account_id, phone_number_id, waba_id, 'legacy', true
