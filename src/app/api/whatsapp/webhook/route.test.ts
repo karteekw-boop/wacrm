@@ -130,6 +130,7 @@ vi.mock('@supabase/supabase-js', () => ({
             select: () => ({
               eq: () => ({
                 eq: () => ({
+                  eq: () => ({ order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }) }),
                   order: () => ({
                     limit: () =>
                       Promise.resolve({ data: [], error: null }),
@@ -1165,6 +1166,7 @@ describe('status webhook: failed statuses keep Meta\'s reason (#535)', () => {
     expect(h.applyMessageStatus).toHaveBeenCalledTimes(1)
     expect(h.applyMessageStatus.mock.calls[0][2]).toEqual({
       wamid: 'wamid.OUT1',
+      phoneNumberId: 'pn-1',
       status: 'failed',
       failure: {
         code: 131049,

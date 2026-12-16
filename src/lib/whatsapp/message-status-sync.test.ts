@@ -84,6 +84,26 @@ function message(overrides: Row = {}): Row {
   }
 }
 
+describe('number-scoped status events', () => {
+  it('updates only the matching known number', async () => {
+    const tables = { messages: [message({ business_phone_number_id: 'one' }), message({ id: 'm2', business_phone_number_id: 'two' })] }
+    await applyMessageStatus(fakeDb(tables), 'acc-1', status({ phoneNumberId: 'one' }))
+    expect(tables.messages.map(r => r.status)).toEqual(['delivered', 'sent'])
+  })
+  it('keeps early receipts for two numbers separate and clears only the matching one', async () => {
+    const tables: Record<string, Row[]> = { messages: [] }
+    const db = fakeDb(tables)
+    await applyMessageStatus(db, 'acc-1', status({ phoneNumberId: 'one' }))
+    await applyMessageStatus(db, 'acc-1', status({ phoneNumberId: 'two' }))
+    expect(tables.pending_message_statuses).toHaveLength(2)
+    tables.messages.push(message({ business_phone_number_id: 'one' }))
+    await applyPendingMessageStatuses(db, 'acc-1', 'wamid.1', 'one')
+    expect(tables.messages[0].status).toBe('delivered')
+    expect(tables.pending_message_statuses).toHaveLength(1)
+    expect(tables.pending_message_statuses[0].business_phone_number_id).toBe('two')
+  })
+})
+
 describe('applyMessageStatus', () => {
   it('advances the row and reports it', async () => {
     const tables = { messages: [message()] }

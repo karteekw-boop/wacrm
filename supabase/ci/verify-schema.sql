@@ -291,6 +291,9 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Nullable message number identity missing';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='pending_message_statuses_number_wamid_status_key' AND conrelid='public.pending_message_statuses'::regclass) THEN
+    RAISE EXCEPTION 'Number-scoped early delivery status uniqueness missing';
+  END IF;
   RAISE NOTICE 'schema verification passed';
 END
 $$;

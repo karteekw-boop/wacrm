@@ -521,7 +521,7 @@ export async function sendMessageToConversation(
     );
   }
 
-  await applyPendingMessageStatuses(supabaseAdmin(), accountId, waMessageId);
+  await applyPendingMessageStatuses(supabaseAdmin(), accountId, waMessageId, config.phone_number_id);
 
   const lastMessageText =
     messageType === 'interactive'

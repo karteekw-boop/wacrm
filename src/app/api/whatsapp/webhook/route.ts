@@ -362,7 +362,7 @@ async function processWebhook(
           signer
         )
         for (const status of value.statuses) {
-          await handleStatusUpdate(status, statusAccountId)
+          await handleStatusUpdate(status, statusAccountId, value.metadata?.phone_number_id)
         }
       }
 
@@ -449,7 +449,8 @@ async function handleStatusUpdate(
     recipient_id: string
     errors?: MetaError[]
   },
-  accountId: string | null
+  accountId: string | null,
+  phoneNumberId?: string
 ) {
   // Meta's reason for a failed send (#535). Only read on `failed`; a
   // later non-failed status for the same wamid leaves the error
@@ -470,10 +471,11 @@ async function handleStatusUpdate(
     )
   }
 
-  if (!accountId) return
+  if (!accountId || !phoneNumberId) return
 
   const advancedMessages = await applyMessageStatus(supabaseAdmin(), accountId, {
     wamid: status.id,
+    phoneNumberId,
     status: status.status,
     failure,
     statusAt: metaTimestampToIso(status.timestamp),
@@ -489,6 +491,7 @@ async function handleStatusUpdate(
   //    sent/delivered/read/failed counts automatically.
   await applyBroadcastRecipientStatus(supabaseAdmin(), accountId, {
     whatsappMessageId: status.id,
+    phoneNumberId,
     status: status.status,
     occurredAt: new Date(parseInt(status.timestamp) * 1000).toISOString(),
     failure,
@@ -517,9 +520,9 @@ async function handleStatusUpdate(
  * Runs on a best-effort basis — failures here must not break the
  * main inbound-message flow, so errors are swallowed with a log.
  */
-async function flagBroadcastReplyIfAny(accountId: string, contactId: string) {
+async function flagBroadcastReplyIfAny(accountId: string, contactId: string, phoneNumberId: string) {
   try {
-    await flagBroadcastReply(supabaseAdmin(), accountId, contactId)
+    await flagBroadcastReply(supabaseAdmin(), accountId, contactId, new Date(), phoneNumberId)
   } catch (err) {
     console.error('flagBroadcastReplyIfAny failed:', err)
   }
@@ -839,7 +842,7 @@ async function processMessage(
   // If this contact was a recent broadcast recipient, flag the reply
   // so the broadcast's `replied_count` advances (via the aggregate
   // trigger installed in migration 003).
-  await flagBroadcastReplyIfAny(accountId, contactRecord.id)
+  await flagBroadcastReplyIfAny(accountId, contactRecord.id, phoneNumberId)
 
   // ============================================================
   // Flow runner dispatch.

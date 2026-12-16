@@ -551,7 +551,8 @@ describe('sendMessageToConversation — statuses that beat the insert', () => {
     expect(applyPendingMessageStatuses).toHaveBeenCalledWith(
       expect.anything(),
       'acct-1',
-      'wamid.text'
+      'wamid.text',
+      'pn-1'
     );
   });
 });
