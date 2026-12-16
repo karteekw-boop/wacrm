@@ -294,6 +294,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='pending_message_statuses_number_wamid_status_key' AND conrelid='public.pending_message_statuses'::regclass) THEN
     RAISE EXCEPTION 'Number-scoped early delivery status uniqueness missing';
   END IF;
+  IF has_function_privilege('anon','public.install_abax_real_estate_preset(uuid)','EXECUTE') OR NOT has_function_privilege('authenticated','public.install_abax_real_estate_preset(uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'Real estate setup RPC grants unsafe';
+  END IF;
   RAISE NOTICE 'schema verification passed';
 END
 $$;

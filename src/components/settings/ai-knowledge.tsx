@@ -15,6 +15,7 @@ import {
   CardDescription,
 } from '@/components/ui/card';
 import { useTranslations } from 'next-intl';
+import { ABAX_KNOWLEDGE_DRAFT } from '@/lib/real-estate/presets';
 
 interface DocSummary {
   id: string;
@@ -273,7 +274,8 @@ export function AiKnowledgeCard({
               </div>
             ) : (
               canEdit && (
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center gap-2 justify-between">
+                  <Button variant="outline" size="sm" onClick={() => { setEditing('new'); setTitle(ABAX_KNOWLEDGE_DRAFT.title); setContent(ABAX_KNOWLEDGE_DRAFT.content); }}>Draft ABAX enquiry guide</Button>
                   <Button variant="outline" size="sm" onClick={openNew}>
                     <Plus className="mr-2 h-4 w-4" /> {t('addDoc')}
                   </Button>

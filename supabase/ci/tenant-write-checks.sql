@@ -115,6 +115,23 @@ BEGIN
     RAISE EXCEPTION 'Campaign accepted a forged sender';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
+  IF (public.install_abax_real_estate_preset(current_setting('ci.account_a')::uuid)->>'fields_created')::integer <> 12 THEN
+    RAISE EXCEPTION 'Real estate field setup incomplete';
+  END IF;
+  IF (public.install_abax_real_estate_preset(current_setting('ci.account_a')::uuid)->>'pipelines_created')::integer <> 0 THEN
+    RAISE EXCEPTION 'Real estate setup not idempotent';
+  END IF;
+  IF (SELECT count(*) FROM pipelines WHERE account_id=current_setting('ci.account_a')::uuid AND name IN ('Off-plan Sales','Secondary Sales','Leasing')) <> 3 THEN
+    RAISE EXCEPTION 'Real estate pipeline setup incomplete';
+  END IF;
+  IF (SELECT count(*) FROM pipeline_stages s JOIN pipelines p ON p.id=s.pipeline_id WHERE p.account_id=current_setting('ci.account_a')::uuid AND p.name IN ('Off-plan Sales','Secondary Sales','Leasing')) <> 21 THEN
+    RAISE EXCEPTION 'Real estate stages incomplete';
+  END IF;
+  BEGIN
+    PERFORM public.install_abax_real_estate_preset(current_setting('ci.account_b')::uuid);
+    RAISE EXCEPTION 'Foreign workspace setup permitted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
   v_pipeline := public.dashboard_overview(30, 'UTC') -> 'pipeline';
   IF (SELECT (s ->> 'dealCount')::int FROM jsonb_array_elements(v_pipeline -> 'stages') s
       WHERE s ->> 'id' = 'f1000000-0000-4000-8000-00000000000a') <> 0 THEN
