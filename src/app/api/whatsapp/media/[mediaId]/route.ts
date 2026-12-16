@@ -53,6 +53,30 @@ export async function GET(
       )
     }
 
+    // A broad Meta token may cover several numbers. Do not use it as
+    // authorization for arbitrary media IDs supplied by a caller.
+    // Only signed inbound customer messages can establish the reference;
+    // agent-created rows must not authorize downloads from Meta.
+    const { data: owned, error: ownershipError } = await supabase
+      .from('messages')
+      .select('id, business_phone_number_id, conversations!inner(account_id)')
+      .eq('conversations.account_id', accountId)
+      .eq('sender_type', 'customer')
+      .eq('media_url', `/api/whatsapp/media/${mediaId}`)
+      .limit(2)
+
+    if (ownershipError) {
+      console.error('[whatsapp/media] ownership lookup failed:', ownershipError.message)
+      return NextResponse.json({ error: t('media.fetchFailed') }, { status: 500 })
+    }
+    // Unknown legacy provenance remains readable with the existing
+    // primary only. Refuse conflicting known number identities.
+    if (!owned?.length || owned.some(row =>
+      row.business_phone_number_id && row.business_phone_number_id !== config.phone_number_id
+    )) {
+      return NextResponse.json({ error: 'Media not found.' }, { status: 404 })
+    }
+
     const accessToken = decrypt(config.access_token)
 
     // Get the download URL from Meta

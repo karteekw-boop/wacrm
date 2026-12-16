@@ -36,3 +36,6 @@ Signed status events carry the configured number ID. Pending receipts are partit
 
 ## Inbox history filter
 The conversation thread offers a read-only filter for exact recorded Meta number IDs or unknown number identity. It filters only loaded history (including subsequently loaded older pages), never claims to search unloaded history, and disables composer/reply/reaction actions while filtered. It is not a sender picker or an access-control boundary. The normal inbox remains unchanged when All loaded messages is selected.
+
+## Media and automated delivery safeguards
+The legacy Meta media proxy now requires an exact customer-message reference inside the authenticated workspace and rejects known mismatched number identities before making a Meta request. Unknown historical references retain current-primary compatibility; mirrored private media is unchanged. Bot sends recover parked receipts only for their own number, and a receipt recovery failure cannot cause a completed Meta send to be retried. This does not activate secondary credentials or provide number-specific media access control.

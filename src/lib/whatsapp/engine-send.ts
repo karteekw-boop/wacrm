@@ -9,6 +9,7 @@ import {
 } from '@/lib/whatsapp/wa-identity';
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope';
 import { getT } from '@/lib/i18n/translate';
+import { applyPendingMessageStatuses } from '@/lib/whatsapp/message-status-sync';
 
 const t = getT('LibErrors');
 
@@ -110,14 +111,26 @@ export async function persistBotMessage(
   }
 ): Promise<void> {
   const { error: msgErr } = await db.from('messages').insert({
+    ...args.row,
     conversation_id: args.conversationId,
     sender_type: 'bot',
-    ...args.row,
     business_phone_number_id: args.phoneNumberId,
   });
   if (msgErr) {
     // Meta already has the message; the engine logs this error.
     throw new Error(t('send.dbInsertFailed', { message: msgErr.message }));
+  }
+
+  // Status can reach the webhook before Meta's send response is
+  // persisted. Fold only this sender's parked events into the bot row.
+  if (typeof args.row.message_id === 'string' && args.row.message_id) {
+    try {
+      await applyPendingMessageStatuses(db, args.accountId, args.row.message_id, args.phoneNumberId);
+    } catch (error) {
+      // A receipt lookup failure must never cause an automation to retry
+      // a message that Meta already accepted.
+      console.error('[engine-send] early receipt recovery failed:', error);
+    }
   }
 
   await db
