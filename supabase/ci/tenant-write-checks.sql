@@ -155,7 +155,7 @@ $$;
 -- Exercise channel assignment invariants in a separate synthetic fixture.
 RESET ROLE;
 INSERT INTO auth.users(id,email) VALUES ('a1000000-0000-4000-8000-000000000003','agent@ci.test');
-DO $
+DO $$
 DECLARE
   a uuid := current_setting('ci.account_a')::uuid;
   b uuid := current_setting('ci.account_b')::uuid;
@@ -196,5 +196,5 @@ BEGIN
     RAISE EXCEPTION 'Workspace move retained old channel assignment';
   END IF;
 END;
-$;
+$$;
 ROLLBACK;
