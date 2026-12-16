@@ -18,3 +18,6 @@ This is not a complete multi-number implementation. The current live configurati
 
 ## Staged administration
 The administrator-only number inventory at Settings → WhatsApp can save and remove pending metadata. It never accepts tokens or PINs, connects to Meta, or grants access to a sender. Pending metadata is not proof of phone ownership and does not reserve a number across workspaces. The live primary status is read from legacy configuration; reconcile metadata at activation. Secondary sending remains blocked by the legacy constraint. The staged inventory must not be represented as production routing.
+
+## Routing safeguards
+Dashboard and public API message/campaign creation accept optional `sender_phone_number_id`. Explicit selection must match the live primary; mismatch returns 409 before sending and direct message paths check again when loading credentials. Dashboard reactions also reject a mismatched explicit sender. Legacy requests without a selection are unchanged. Automation/Flow/AI send helpers require the exact contact-conversation pair, not just matching account membership. These are safety prerequisites, not secondary-number routing. Campaign resume, channel-specific conversations, templates, status events, media and authorization still need full cutover work.

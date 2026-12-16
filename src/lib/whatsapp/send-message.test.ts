@@ -271,6 +271,16 @@ const TEMPLATE_ROW = {
 };
 
 describe('sendMessageToConversation — template persistence (#483)', () => {
+  it('fails closed if the primary sender changed after selection', async () => {
+    sendTemplateMessage.mockClear();
+    const captured: CapturedWrites = {};
+    await expect(sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
+      conversationId: 'cv-1', messageType: 'template', templateName: 'order_update',
+      senderPhoneNumberId: 'old-primary',
+    })).rejects.toMatchObject({ code: 'sender_unavailable', status: 409 });
+    expect(sendTemplateMessage).not.toHaveBeenCalled();
+    expect(captured.message).toBeUndefined();
+  });
   it('stores the substituted body when the caller sends no text', async () => {
     const captured: CapturedWrites = {};
     const result = await sendMessageToConversation(

@@ -23,6 +23,7 @@
 // ============================================================
 
 import { after } from 'next/server';
+import { verifyRequestedPrimarySender, PRIMARY_SENDER_MISMATCH } from '@/lib/whatsapp/primary-sender';
 
 import { requireApiKey } from '@/lib/auth/api-context';
 
@@ -55,6 +56,9 @@ export async function POST(request: Request) {
       return fail('bad_request', 'Request body must be a JSON object', 400);
     }
 
+    if (!(await verifyRequestedPrimarySender(ctx.supabase, ctx.accountId, body.sender_phone_number_id))) {
+      return fail('sender_unavailable', PRIMARY_SENDER_MISMATCH, 409);
+    }
     const templateName =
       typeof body.template_name === 'string' ? body.template_name : '';
     const recipients = Array.isArray(body.recipients) ? body.recipients : [];
@@ -62,6 +66,7 @@ export async function POST(request: Request) {
     const auditUserId = await resolveAuditUserId(ctx.supabase, ctx.accountId);
 
     const plan = await createBroadcast(ctx.supabase, ctx.accountId, auditUserId, {
+      senderPhoneNumberId: typeof body.sender_phone_number_id === 'string' ? body.sender_phone_number_id : undefined,
       name: typeof body.name === 'string' ? body.name : null,
       templateName,
       templateLanguage:

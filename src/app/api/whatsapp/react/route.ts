@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { matchesPrimarySender, PRIMARY_SENDER_MISMATCH } from '@/lib/whatsapp/primary-sender';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { sendReactionMessage } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -112,6 +113,9 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!matchesPrimarySender(body.sender_phone_number_id, config.phone_number_id)) {
+      return NextResponse.json({ error: PRIMARY_SENDER_MISMATCH }, { status: 409 });
+    }
     const accessToken = decrypt(config.access_token);
 
     try {

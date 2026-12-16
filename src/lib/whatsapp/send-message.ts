@@ -20,6 +20,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { matchesPrimarySender, PRIMARY_SENDER_MISMATCH } from '@/lib/whatsapp/primary-sender';
 
 import {
   sendTextMessage,
@@ -75,6 +76,8 @@ export class SendMessageError extends Error {
 }
 
 export interface SendMessageParams {
+  /** Explicit Meta sender ID; until cutover, only the current primary is valid. */
+  senderPhoneNumberId?: string;
   conversationId: string;
   messageType: string;
   contentText?: string | null;
@@ -273,6 +276,9 @@ export async function sendMessageToConversation(
     );
   }
 
+  if (!matchesPrimarySender(params.senderPhoneNumberId, config.phone_number_id)) {
+    throw new SendMessageError('sender_unavailable', PRIMARY_SENDER_MISMATCH, 409);
+  }
   const accessToken = decrypt(config.access_token);
 
   // Self-heal legacy CBC ciphertexts. Fire-and-forget; idempotent.

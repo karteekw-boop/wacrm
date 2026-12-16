@@ -17,6 +17,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { matchesPrimarySender, PRIMARY_SENDER_MISMATCH } from '@/lib/whatsapp/primary-sender';
 
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -49,6 +50,7 @@ export interface BroadcastRecipientInput {
 }
 
 export interface CreateBroadcastParams {
+  senderPhoneNumberId?: string;
   name?: string | null;
   templateName: string;
   templateLanguage?: string | null;
@@ -125,6 +127,9 @@ export async function createBroadcast(
       'WhatsApp not configured. Please set up your WhatsApp integration first.',
       400
     );
+  }
+  if (!matchesPrimarySender(params.senderPhoneNumberId, config.phone_number_id)) {
+    throw new BroadcastError('sender_unavailable', PRIMARY_SENDER_MISMATCH, 409);
   }
   const accessToken = decrypt(config.access_token);
 
