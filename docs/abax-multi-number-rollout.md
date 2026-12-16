@@ -33,3 +33,6 @@ New signed inbound messages and successful dashboard/API/Flow/automation/AI send
 
 ## Number-aware delivery receipts (074)
 Signed status events carry the configured number ID. Pending receipts are partitioned by workspace, number, Meta message ID and status. Known cross-number messages and campaigns are excluded; direct send recovery consumes only its own partition. Exact Meta-ID legacy receipts may still advance unknown-history messages for backward compatibility; inferred campaign replies require a matching pinned sender. These are prerequisites, not permission enforcement. Full cutover requires strict unknown handling and tests with two actual verified numbers.
+
+## Inbox history filter
+The conversation thread offers a read-only filter for exact recorded Meta number IDs or unknown number identity. It filters only loaded history (including subsequently loaded older pages), never claims to search unloaded history, and disables composer/reply/reaction actions while filtered. It is not a sender picker or an access-control boundary. The normal inbox remains unchanged when All loaded messages is selected.

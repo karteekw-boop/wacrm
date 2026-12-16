@@ -63,6 +63,7 @@ import {
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { resolveAssignmentResult } from "@/lib/inbox/assignment";
 import { fetchOlderMessagePage } from "@/lib/inbox/message-history";
+import { ALL_NUMBERS, UNKNOWN_NUMBER, numberFilterKey, recordedNumberOptions, filterMessagesByRecordedNumber } from "@/lib/inbox/recorded-number-filter";
 import {
   businessReactionOn,
   withBusinessReaction,
@@ -187,6 +188,11 @@ export function MessageThread({
   const { user } = useAuth();
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
+  const [historySelection, setHistorySelection] = useState<{ conversationId: string; filter: string } | null>(null);
+  const historyFilter = historySelection?.conversationId === conversation?.id ? historySelection?.filter ?? ALL_NUMBERS : ALL_NUMBERS;
+  const historyReadOnly = historyFilter !== ALL_NUMBERS;
+  const numberOptions = useMemo(() => recordedNumberOptions(messages), [messages]);
+  const displayedMessages = useMemo(() => filterMessagesByRecordedNumber(messages, historyFilter), [messages, historyFilter]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
   const [olderPages, setOlderPages] = useState<{
@@ -981,7 +987,7 @@ export function MessageThread({
   }
 
   const displayName = contact.name || contactHandle(contact);
-  const messageGroups = groupMessagesByDate(messages);
+  const messageGroups = groupMessagesByDate(displayedMessages);
   const currentStatus = STATUS_OPTIONS.find(
     (s) => s.value === conversation.status
   );
@@ -1182,6 +1188,24 @@ export function MessageThread({
         </div>
       </div>
 
+      {/* History only: selecting a number here never selects a sender. */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2">
+        <label htmlFor="abax-recorded-number" className="text-xs font-medium">Message history</label>
+        <select id="abax-recorded-number" value={historyFilter}
+          className="min-w-0 max-w-full rounded-md border border-border bg-background px-2 py-1 text-xs"
+          onChange={event => {
+            setHistorySelection({ conversationId: conversation.id, filter: event.target.value });
+            setReplyTo(null);
+            setTemplateModalOpen(false);
+          }}>
+          <option value={ALL_NUMBERS}>All loaded messages</option>
+          <option value={UNKNOWN_NUMBER}>Number not recorded</option>
+          {numberOptions.map(number => <option key={number} value={numberFilterKey(number)}>Meta ID: {number}</option>)}
+          {historyFilter.startsWith('number:') && !numberOptions.some(number => numberFilterKey(number) === historyFilter) && <option value={historyFilter}>Previously selected number</option>}
+        </select>
+        {historyReadOnly && <span className="text-xs text-muted-foreground">{displayedMessages.length} of {messages.length} loaded · read-only filter</span>}
+      </div>
+
       {/* Messages Area */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
         {loading ? (
@@ -1209,6 +1233,7 @@ export function MessageThread({
                 </Button>
               </div>
             )}
+            {historyReadOnly && displayedMessages.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No matching messages in loaded history. Load older messages when available.</p>}
             {messageGroups.map((group) => (
               <div key={group.date}>
                 {/* Date separator */}
@@ -1239,6 +1264,17 @@ export function MessageThread({
                       const next = current?.emoji === emoji ? "" : emoji;
                       void postReaction(msg.id, next);
                     };
+                    const bubble = (
+                      <MessageBubble
+                        message={msg}
+                        template={msg.content_type === "template" ? matchMessageTemplate(msg, sentTemplates) : null}
+                        reply={reply}
+                        reactions={msgReactions}
+                        onToggleReaction={historyReadOnly ? undefined : handlePillToggle}
+                        onOpenMedia={historyReadOnly ? undefined : handleMediaChange}
+                      />
+                    );
+                    if (historyReadOnly) return <div key={msg.id} className={cn("flex w-full", msg.sender_type === "customer" ? "justify-start" : "justify-end")}><div className="min-w-0 max-w-[75%]">{bubble}</div></div>;
                     return (
                       <MessageActions
                         key={msg.id}
@@ -1248,18 +1284,7 @@ export function MessageThread({
                           if (emoji) void postReaction(msg.id, emoji);
                         }}
                       >
-                        <MessageBubble
-                          message={msg}
-                          template={
-                            msg.content_type === "template"
-                              ? matchMessageTemplate(msg, sentTemplates)
-                              : null
-                          }
-                          reply={reply}
-                          reactions={msgReactions}
-                          onToggleReaction={handlePillToggle}
-                          onOpenMedia={handleMediaChange}
-                        />
+                        {bubble}
                       </MessageActions>
                     );
                   })}
@@ -1287,7 +1312,7 @@ export function MessageThread({
       />
 
       {/* Composer */}
-      <MessageComposer
+      {historyReadOnly ? <div className="border-t border-border bg-card p-3 text-sm text-muted-foreground">Return to All loaded messages to reply or send a message.</div> : <MessageComposer
         conversationId={conversation.id}
         sessionExpired={sessionInfo.expired}
         onSend={handleSend}
@@ -1296,7 +1321,7 @@ export function MessageThread({
         onOpenTemplates={handleOpenTemplates}
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
-      />
+      />}
 
       <TemplatePicker
         open={templateModalOpen}
@@ -1308,7 +1333,7 @@ export function MessageThread({
           until a bubble opens it. */}
       <MediaLightbox
         items={mediaGallery}
-        activeId={mediaMessageId}
+        activeId={historyReadOnly ? null : mediaMessageId}
         onActiveIdChange={handleMediaChange}
         contactLabel={contactDisplayName}
       />
