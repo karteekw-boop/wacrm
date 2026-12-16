@@ -430,6 +430,7 @@ async function processWebhook(
           // the admin who saved the WhatsApp config.
           config.user_id,
           decryptedAccessToken,
+          config.phone_number_id,
           // Default ON: the column is NOT NULL DEFAULT TRUE, but a row
           // read before migration 039 lands would have it undefined,
           // and losing attachments is the failure mode worth avoiding.
@@ -617,6 +618,7 @@ async function processMessage(
   // WhatsApp config; the choice is arbitrary post-017 but stable.
   configOwnerUserId: string,
   accessToken: string,
+  phoneNumberId: string,
   // Per-account opt-out for the inbound-media mirror (migration 039).
   // See parseMessageContent for what it turns off.
   mirrorMedia: boolean
@@ -751,6 +753,7 @@ async function processMessage(
       {
         conversation_id: conversation.id,
         sender_type: 'customer',
+        business_phone_number_id: phoneNumberId,
         content_type: contentType,
         content_text: contentText,
         media_url: mediaUrl,

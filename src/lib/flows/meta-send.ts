@@ -84,6 +84,7 @@ async function engineSendBase(
     accountId: args.accountId,
     conversationId: args.conversationId,
     ...message(waMessageId),
+    phoneNumberId: creds.phoneNumberId,
   })
 
   return { whatsapp_message_id: waMessageId }

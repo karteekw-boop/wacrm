@@ -27,3 +27,6 @@ New campaigns are pinned by a database trigger to the configured primary and can
 
 ## Planned employee assignments
 Admins may record intended agent/viewer access per pending number. A service-only RPC revalidates current administrator and employee membership under row locks; composite foreign keys prevent cross-workspace assignment. Role changes, membership moves and profile deletion clear old assignments. These are planned assignments only; existing employee access and active sender behavior remain unchanged until channel-specific RLS, realtime, API, media and routing enforcement are complete.
+
+## Message number provenance (073)
+New signed inbound messages and successful dashboard/API/Flow/automation/AI sends record the actual Meta business phone number ID used in the request. Historical records retain NULL. Known mismatched outbound quote/reaction targets are refused; timestamp hover shows the recorded Meta ID. This is attribution, not authorization or a split inbox. The authenticated legacy message writer remains permitted under existing RLS; the new field is not proof of sender ownership and must not be used alone to grant access. Full secondary routing, inbound quote/reaction/status event scoping, pending-status partitioning, campaign and template per-number routing and access policies remain activation gates.

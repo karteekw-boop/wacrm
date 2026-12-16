@@ -237,6 +237,8 @@ export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed'
 
 export interface Message {
   id: string;
+  /** Recorded Meta business phone number ID, unknown for older messages. */
+  business_phone_number_id?: string | null;
   conversation_id: string;
   sender_type: SenderType;
   sender_id?: string;

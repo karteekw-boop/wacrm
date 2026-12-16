@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     // Resolve target message + its conversation; verify ownership.
     const { data: targetMessage, error: msgError } = await supabase
       .from('messages')
-      .select('id, message_id, conversation_id')
+      .select('id, message_id, conversation_id, business_phone_number_id')
       .eq('id', message_id)
       .maybeSingle();
 
@@ -115,6 +115,9 @@ export async function POST(request: Request) {
 
     if (!matchesPrimarySender(body.sender_phone_number_id, config.phone_number_id)) {
       return NextResponse.json({ error: PRIMARY_SENDER_MISMATCH }, { status: 409 });
+    }
+    if (targetMessage.business_phone_number_id && targetMessage.business_phone_number_id !== config.phone_number_id) {
+      return NextResponse.json({ error: 'The message belongs to a different WhatsApp number.' }, { status: 409 });
     }
     const accessToken = decrypt(config.access_token);
 

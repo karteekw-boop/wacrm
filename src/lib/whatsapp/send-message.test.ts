@@ -316,6 +316,7 @@ describe('sendMessageToConversation — template persistence (#483)', () => {
       senderId: 'user-42',
     });
     expect(captured.message?.sender_id).toBe('user-42');
+    expect(captured.message?.business_phone_number_id).toBe('pn-1');
   });
 
   it('leaves sender_id empty when no teammate is known', async () => {

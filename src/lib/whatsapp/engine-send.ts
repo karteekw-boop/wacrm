@@ -105,6 +105,7 @@ export async function persistBotMessage(
     accountId: string;
     conversationId: string;
     row: Record<string, unknown>;
+    phoneNumberId: string;
     lastMessageText: string;
   }
 ): Promise<void> {
@@ -112,6 +113,7 @@ export async function persistBotMessage(
     conversation_id: args.conversationId,
     sender_type: 'bot',
     ...args.row,
+    business_phone_number_id: args.phoneNumberId,
   });
   if (msgErr) {
     // Meta already has the message; the engine logs this error.

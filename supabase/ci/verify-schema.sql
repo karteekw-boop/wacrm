@@ -284,6 +284,13 @@ BEGIN
      OR NOT has_function_privilege('service_role','public.set_pending_channel_assignment(uuid,uuid,uuid,uuid,boolean)','EXECUTE') THEN
     RAISE EXCEPTION 'Pending channel assignment RPC privileges unsafe';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='messages'
+      AND column_name='business_phone_number_id' AND is_nullable='YES'
+  ) THEN
+    RAISE EXCEPTION 'Nullable message number identity missing';
+  END IF;
   RAISE NOTICE 'schema verification passed';
 END
 $$;
