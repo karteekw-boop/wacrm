@@ -27,6 +27,7 @@ function sameOutgoingContent(temp: Message, row: Message): boolean {
     row.sender_type === "agent" &&
     temp.sender_type === row.sender_type &&
     temp.conversation_id === row.conversation_id &&
+    (!temp.business_phone_number_id || !row.business_phone_number_id || temp.business_phone_number_id === row.business_phone_number_id) &&
     temp.content_type === row.content_type &&
     (temp.content_text ?? "") === (row.content_text ?? "")
   );

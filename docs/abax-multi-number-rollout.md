@@ -39,3 +39,6 @@ The conversation thread offers a read-only filter for exact recorded Meta number
 
 ## Media and automated delivery safeguards
 The legacy Meta media proxy now requires an exact customer-message reference inside the authenticated workspace and rejects known mismatched number identities before making a Meta request. Unknown historical references retain current-primary compatibility; mirrored private media is unchanged. Bot sends recover parked receipts only for their own number, and a receipt recovery failure cannot cause a completed Meta send to be retried. This does not activate secondary credentials or provide number-specific media access control.
+
+## Inbox primary sender snapshot
+The inbox loads only primary number ID and connection status for the current account, displays that sender, and explicitly passes the frozen selection for text, media, interactive messages, templates and reactions. If the server's primary changes, the existing compatibility gate rejects the send rather than substituting another number. Reload is explicit; filtered history never selects a sender. Optimistic reconciliation avoids matching two known different numbers. No secondary sender is activated.

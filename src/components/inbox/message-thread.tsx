@@ -185,7 +185,25 @@ export function MessageThread({
   const tTimer = useTranslations("Inbox.sessionTimer");
   const tQuote = useTranslations("Inbox.replyQuote");
 
-  const { user } = useAuth();
+  const { user, accountId } = useAuth();
+  // Freeze the selected primary for this inbox session. Do not silently
+  // change the sender under an agent's open draft when config changes.
+  const [senderSnapshot, setSenderSnapshot] = useState<{ accountId: string; phoneNumberId: string | null } | null>(null);
+  const senderPhoneNumberId = senderSnapshot?.accountId === accountId ? senderSnapshot?.phoneNumberId ?? null : null;
+  useEffect(() => {
+    if (!accountId) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data, error } = await createClient().from("whatsapp_config")
+          .select("phone_number_id, status").eq("account_id", accountId).maybeSingle();
+        if (!cancelled) setSenderSnapshot({ accountId, phoneNumberId: !error && data?.status === "connected" && typeof data.phone_number_id === "string" && data.phone_number_id ? data.phone_number_id : null });
+      } catch {
+        if (!cancelled) setSenderSnapshot({ accountId, phoneNumberId: null });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [accountId]);
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
   const [historySelection, setHistorySelection] = useState<{ conversationId: string; filter: string } | null>(null);
@@ -573,6 +591,7 @@ export function MessageThread({
   const handleSend = useCallback(
     async (text: string, replyToId?: string) => {
       if (!conversation) return;
+      if (!senderPhoneNumberId || historyReadOnly) { toast.error("Select All loaded messages and reload the inbox to verify the sending number."); return; }
 
       const tempId = newTempMessageId();
 
@@ -580,6 +599,7 @@ export function MessageThread({
       const optimisticMsg: Message = {
         id: tempId,
         conversation_id: conversation.id,
+        business_phone_number_id: senderPhoneNumberId,
         sender_type: "agent",
         content_type: "text",
         content_text: text,
@@ -596,6 +616,7 @@ export function MessageThread({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             conversation_id: conversation.id,
+            sender_phone_number_id: senderPhoneNumberId,
             message_type: "text",
             content_text: text,
             reply_to_message_id: replyToId,
@@ -624,12 +645,16 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: "failed" });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, t, senderPhoneNumberId, historyReadOnly]
   );
 
   const handleSendMedia = useCallback(
     async (payload: SendMediaPayload) => {
-      if (!conversation) return;
+      if (!conversation || !senderPhoneNumberId || historyReadOnly) {
+        toast.error("The sending number is unavailable. Reload the inbox before sending media.");
+        void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(() => {});
+        return;
+      }
 
       // Documents show their filename in our own bubble (and to the
       // recipient as the Meta caption when no caption was typed); other
@@ -643,6 +668,7 @@ export function MessageThread({
       const optimisticMsg: Message = {
         id: tempId,
         conversation_id: conversation.id,
+        business_phone_number_id: senderPhoneNumberId,
         sender_type: "agent",
         content_type: payload.kind,
         content_text: contentText,
@@ -660,6 +686,7 @@ export function MessageThread({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             conversation_id: conversation.id,
+            sender_phone_number_id: senderPhoneNumberId,
             message_type: payload.kind,
             media_url: payload.mediaUrl,
             content_text: contentText,
@@ -690,12 +717,13 @@ export function MessageThread({
         void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(() => {});
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t],
+    [conversation, onNewMessage, onUpdateMessage, t, senderPhoneNumberId, historyReadOnly],
   );
 
   const handleSendInteractive = useCallback(
     async (payload: InteractiveMessagePayload, replyToId?: string) => {
       if (!conversation) return;
+      if (!senderPhoneNumberId || historyReadOnly) { toast.error("Select All loaded messages and reload the inbox to verify the sending number."); return; }
 
       const tempId = newTempMessageId();
       // Optimistic bubble — renders the buttons/list immediately via the
@@ -703,6 +731,7 @@ export function MessageThread({
       const optimisticMsg: Message = {
         id: tempId,
         conversation_id: conversation.id,
+        business_phone_number_id: senderPhoneNumberId,
         sender_type: "agent",
         content_type: "interactive",
         content_text: payload.body,
@@ -719,6 +748,7 @@ export function MessageThread({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             conversation_id: conversation.id,
+            sender_phone_number_id: senderPhoneNumberId,
             message_type: "interactive",
             interactive_payload: payload,
             reply_to_message_id: replyToId,
@@ -743,7 +773,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: "failed" });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t],
+    [conversation, onNewMessage, onUpdateMessage, t, senderPhoneNumberId, historyReadOnly],
   );
 
   const handleStatusChange = useCallback(
@@ -775,6 +805,7 @@ export function MessageThread({
       },
     ) => {
       if (!conversation) return;
+      if (!senderPhoneNumberId || historyReadOnly) { toast.error("Reload the inbox to verify the sending number."); return; }
 
       const renderedBody = renderTemplateBody(template.body_text, values.body);
       const tempId = newTempMessageId();
@@ -782,6 +813,7 @@ export function MessageThread({
       const optimisticMsg: Message = {
         id: tempId,
         conversation_id: conversation.id,
+        business_phone_number_id: senderPhoneNumberId,
         sender_type: "agent",
         content_type: "template",
         content_text: renderedBody,
@@ -798,6 +830,7 @@ export function MessageThread({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             conversation_id: conversation.id,
+            sender_phone_number_id: senderPhoneNumberId,
             message_type: "template",
             template_name: template.name,
             template_language: template.language,
@@ -833,7 +866,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: "failed" });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t],
+    [conversation, onNewMessage, onUpdateMessage, t, senderPhoneNumberId, historyReadOnly],
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without
@@ -894,6 +927,7 @@ export function MessageThread({
         console.warn("[reactions] missing user or conversation");
         return;
       }
+      if (!senderPhoneNumberId || historyReadOnly) { toast.error("Reload the inbox to verify the sending number."); return; }
       if (messageId.startsWith("temp-")) {
         toast.error(t("waitForSending"));
         return;
@@ -920,7 +954,7 @@ export function MessageThread({
         const res = await fetch("/api/whatsapp/react", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message_id: messageId, emoji }),
+          body: JSON.stringify({ message_id: messageId, emoji, sender_phone_number_id: senderPhoneNumberId }),
         });
         if (!res.ok) {
           const payload = await res.json().catch(() => ({}));
@@ -932,7 +966,7 @@ export function MessageThread({
         setReactions(snapshot);
       }
     },
-    [conversation, user?.id, t],
+    [conversation, user?.id, t, senderPhoneNumberId, historyReadOnly],
   );
 
   const handleAssignChange = useCallback(
@@ -1270,11 +1304,11 @@ export function MessageThread({
                         template={msg.content_type === "template" ? matchMessageTemplate(msg, sentTemplates) : null}
                         reply={reply}
                         reactions={msgReactions}
-                        onToggleReaction={historyReadOnly ? undefined : handlePillToggle}
+                        onToggleReaction={historyReadOnly || !senderPhoneNumberId ? undefined : handlePillToggle}
                         onOpenMedia={historyReadOnly ? undefined : handleMediaChange}
                       />
                     );
-                    if (historyReadOnly) return <div key={msg.id} className={cn("flex w-full", msg.sender_type === "customer" ? "justify-start" : "justify-end")}><div className="min-w-0 max-w-[75%]">{bubble}</div></div>;
+                    if (historyReadOnly || !senderPhoneNumberId) return <div key={msg.id} className={cn("flex w-full", msg.sender_type === "customer" ? "justify-start" : "justify-end")}><div className="min-w-0 max-w-[75%]">{bubble}</div></div>;
                     return (
                       <MessageActions
                         key={msg.id}
@@ -1311,8 +1345,13 @@ export function MessageThread({
         }}
       />
 
+      {/* The history filter is not a sender selection. */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-3 py-2 text-xs">
+        <span className="font-medium">{senderPhoneNumberId ? "Sending from Meta number ID: " + senderPhoneNumberId : "Sending number not verified"}</span>
+        <button type="button" className="text-primary underline" onClick={() => window.location.reload()}>Reload inbox to verify</button>
+      </div>
       {/* Composer */}
-      {historyReadOnly ? <div className="border-t border-border bg-card p-3 text-sm text-muted-foreground">Return to All loaded messages to reply or send a message.</div> : <MessageComposer
+      {!senderPhoneNumberId ? <div className="border-t border-border bg-card p-3 text-sm text-muted-foreground">Connect WhatsApp and reload this inbox to enable sending.</div> : historyReadOnly ? <div className="border-t border-border bg-card p-3 text-sm text-muted-foreground">Return to All loaded messages to reply or send a message.</div> : <MessageComposer
         conversationId={conversation.id}
         sessionExpired={sessionInfo.expired}
         onSend={handleSend}
@@ -1324,7 +1363,7 @@ export function MessageThread({
       />}
 
       <TemplatePicker
-        open={templateModalOpen}
+        open={templateModalOpen && !!senderPhoneNumberId && !historyReadOnly}
         onOpenChange={setTemplateModalOpen}
         onSelect={handleSendTemplate}
       />
