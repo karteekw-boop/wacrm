@@ -129,6 +129,7 @@ describe('engineSendTemplate — header component', () => {
           BODY_COMPONENT,
         ],
       })
+      expect(state.insertedMessage?.business_phone_number_id).toBe('pn-1')
       expect(state.insertedMessage?.media_url).toBe(
         `https://cdn.example.com/header.${headerType}`,
       )

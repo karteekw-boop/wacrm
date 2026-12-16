@@ -8,6 +8,9 @@ const h = vi.hoisted(() => ({
   rateLimitOk: true,
   contentLength: 3 as number | null,
   openError: null as Error | null,
+  owned: [{ id: 'msg-1', business_phone_number_id: 'pn-1' }] as { id: string; business_phone_number_id: string | null }[],
+  mediaCalls: 0,
+  lookupFilters: [] as [string, unknown][],
 }))
 
 vi.mock('next/server', () => ({
@@ -28,12 +31,13 @@ vi.mock('@/lib/supabase/server', () => ({
     from(table: string) {
       const chain = {
         select: () => chain,
-        eq: () => chain,
+        eq: (column: string, value: unknown) => { if (table === 'messages') h.lookupFilters.push([column, value]); return chain },
+        limit: async () => ({ data: h.owned, error: null }),
         maybeSingle: async () => ({
           data: table === 'profiles' && h.accountId ? { account_id: h.accountId } : null,
         }),
         single: async () => ({
-          data: table === 'whatsapp_config' ? { access_token: 'enc-token' } : null,
+          data: table === 'whatsapp_config' ? { access_token: 'enc-token', phone_number_id: 'pn-1' } : null,
           error: null,
         }),
       }
@@ -53,11 +57,10 @@ vi.mock('@/lib/rate-limit', () => ({
 }))
 
 vi.mock('@/lib/whatsapp/meta-api', () => ({
-  getMediaUrl: async () => ({
-    url: 'https://lookaside.example/media',
-    mimeType: h.metaMimeType,
-    fileSize: 3,
-  }),
+  getMediaUrl: async () => {
+    h.mediaCalls++
+    return { url: 'https://lookaside.example/media', mimeType: h.metaMimeType, fileSize: 3 }
+  },
   openMediaStream: async () => {
     if (h.openError) throw h.openError
     return {
@@ -84,9 +87,39 @@ beforeEach(() => {
   h.rateLimitOk = true
   h.contentLength = 3
   h.openError = null
+  h.owned = [{ id: 'msg-1', business_phone_number_id: 'pn-1' }]
+  h.mediaCalls = 0
+  h.lookupFilters = []
 })
 
 describe('GET /api/whatsapp/media/[mediaId]', () => {
+  it('checks the workspace, customer origin and exact proxy path before calling Meta', async () => {
+    const res = await call()
+    expect(res.status).toBe(200)
+    expect(h.lookupFilters).toEqual([
+      ['conversations.account_id', 'acc-1'],
+      ['sender_type', 'customer'],
+      ['media_url', '/api/whatsapp/media/1234567890'],
+    ])
+  })
+
+  it('does not download an arbitrary unreferenced media ID', async () => {
+    h.owned = []
+    expect((await call()).status).toBe(404)
+    expect(h.mediaCalls).toBe(0)
+  })
+
+  it('rejects a known different sender before contacting Meta', async () => {
+    h.owned = [{ id: 'msg-1', business_phone_number_id: 'other' }]
+    expect((await call()).status).toBe(404)
+    expect(h.mediaCalls).toBe(0)
+  })
+
+  it('preserves the account-scoped legacy proxy for older messages', async () => {
+    h.owned = [{ id: 'old', business_phone_number_id: null }]
+    expect((await call()).status).toBe(200)
+  })
+
   it('serves an image inline with the hardening headers', async () => {
     const res = await call()
     expect(res.status).toBe(200)

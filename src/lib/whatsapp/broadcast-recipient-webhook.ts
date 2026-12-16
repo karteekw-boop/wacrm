@@ -12,6 +12,7 @@ export interface RecipientStatusFailure {
 
 export interface RecipientStatusEvent {
   whatsappMessageId: string;
+  phoneNumberId?: string;
   status: string;
   occurredAt: string;
   failure: RecipientStatusFailure | null;
@@ -43,7 +44,7 @@ export async function applyBroadcastRecipientStatus(
 
   const { data: owned, error: lookupError } = await db
     .from('broadcast_recipients')
-    .select('id, broadcasts!inner(account_id)')
+    .select('id, broadcasts!inner(account_id,sender_phone_number_id)')
     .eq('whatsapp_message_id', event.whatsappMessageId)
     .eq('broadcasts.account_id', accountId);
 
@@ -51,14 +52,18 @@ export async function applyBroadcastRecipientStatus(
     console.error('Error finding broadcast recipient for status:', lookupError);
     return 'error';
   }
-  if (!owned || owned.length === 0) return 'skipped';
+  const matching = (owned ?? []).filter(row => {
+    const parent = Array.isArray(row.broadcasts) ? row.broadcasts[0] : row.broadcasts;
+    return !event.phoneNumberId || !parent?.sender_phone_number_id || parent.sender_phone_number_id === event.phoneNumberId;
+  });
+  if (matching.length === 0) return 'skipped';
 
   const { data, error } = await db
     .from('broadcast_recipients')
     .update(update)
     .in(
       'id',
-      owned.map((recipient) => recipient.id)
+      matching.map((recipient) => recipient.id)
     )
     .in('status', predecessors)
     .select('id');
@@ -92,13 +97,17 @@ export async function flagBroadcastReply(
   db: SupabaseClient,
   accountId: string,
   contactId: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  phoneNumberId?: string
 ): Promise<RecipientStatusOutcome> {
-  const { data: rows, error } = await db
+  let query = db
     .from('broadcast_recipients')
-    .select('id, status, sent_at, broadcasts!inner(account_id)')
+    .select('id, status, sent_at, broadcasts!inner(account_id,sender_phone_number_id)')
     .eq('contact_id', contactId)
-    .eq('broadcasts.account_id', accountId)
+    .eq('broadcasts.account_id', accountId);
+  // A reply has no exact outbound wamid. Never guess a historical sender.
+  if (phoneNumberId) query = query.eq('broadcasts.sender_phone_number_id', phoneNumberId);
+  const { data: rows, error } = await query
     .order('created_at', { ascending: false })
     .limit(1);
 

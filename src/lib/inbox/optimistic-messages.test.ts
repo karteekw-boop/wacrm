@@ -178,3 +178,17 @@ describe("prependOlderMessages", () => {
     expect(prependOlderMessages(prev, [msg("a")])).toBe(prev);
   });
 });
+
+
+describe("number-scoped optimistic sends", () => {
+  it("does not replace a pending message with matching content from another number", () => {
+    const temp = msg("temp-1", { sender_type: "agent", status: "sending", content_text: "same", business_phone_number_id: "number-a" });
+    const real = msg("real-1", { sender_type: "agent", content_text: "same", business_phone_number_id: "number-b" });
+    expect(applyRealtimeInsert([temp], real)).toEqual([temp, real]);
+  });
+  it("reconciles matching content from the same known number", () => {
+    const temp = msg("temp-1", { sender_type: "agent", status: "sending", content_text: "same", business_phone_number_id: "number-a" });
+    const real = msg("real-1", { sender_type: "agent", content_text: "same", business_phone_number_id: "number-a" });
+    expect(applyRealtimeInsert([temp], real)).toEqual([real]);
+  });
+});

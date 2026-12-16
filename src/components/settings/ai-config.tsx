@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/select';
 import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
+import { ABAX_QUALIFICATION_PROMPT } from '@/lib/real-estate/presets';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
 import type { AiProvider } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
@@ -426,6 +427,11 @@ export function AiConfig() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="ai-prompt">{t('businessContext')}</Label>
+              <Button type="button" variant="outline" size="sm" disabled={disabled || systemPrompt.includes(ABAX_QUALIFICATION_PROMPT)}
+                onClick={() => setSystemPrompt(current => current.trim() ? current.trim() + '\n\n' + ABAX_QUALIFICATION_PROMPT : ABAX_QUALIFICATION_PROMPT)}>
+                Add ABAX property qualification guidance
+              </Button>
+              <p className="text-xs text-muted-foreground">Adds an editable draft to the existing instructions; nothing is saved or activated automatically.</p>
               <Textarea
                 id="ai-prompt"
                 value={systemPrompt}

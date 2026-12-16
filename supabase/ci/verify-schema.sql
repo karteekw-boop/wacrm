@@ -247,6 +247,56 @@ BEGIN
     RAISE EXCEPTION 'normalize_storage_media_urls triggers are missing — migration 069 did not apply';
   END IF;
 
+  -- Multi-number foundation: legacy routing must remain single-number.
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.whatsapp_config'::regclass
+      AND conname='whatsapp_config_account_id_key') THEN
+    RAISE EXCEPTION 'Legacy single-number constraint removed before routing cutover';
+  END IF;
+  IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='public' AND c.relname IN ('whatsapp_channels',
+      'whatsapp_channel_conversations','whatsapp_channel_broadcasts',
+      'whatsapp_channel_assignments') AND c.relrowsecurity) <> 4 THEN
+    RAISE EXCEPTION 'Multi-number foundation missing or RLS disabled';
+  END IF;
+  IF EXISTS (SELECT 1 FROM unnest(ARRAY['public.whatsapp_channels',
+      'public.whatsapp_channel_conversations','public.whatsapp_channel_broadcasts',
+      'public.whatsapp_channel_assignments']) AS t(name)
+      WHERE has_table_privilege('anon', t.name, 'SELECT,INSERT,UPDATE,DELETE')
+         OR has_table_privilege('authenticated', t.name, 'SELECT,INSERT,UPDATE,DELETE')) THEN
+    RAISE EXCEPTION 'Client access to unfinished channel registry is enabled';
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'abax_pin_broadcast_sender' AND tgrelid = 'public.broadcasts'::regclass) THEN
+    RAISE EXCEPTION 'Campaign sender pin trigger missing';
+  END IF;
+  IF has_function_privilege('authenticated', 'public.create_broadcast_with_sender(uuid,uuid,text,text,text,integer,uuid[],jsonb,text)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.create_broadcast_with_sender(uuid,uuid,text,text,text,integer,uuid[],jsonb,text)', 'EXECUTE')
+     OR NOT has_function_privilege('service_role', 'public.create_broadcast_with_sender(uuid,uuid,text,text,text,integer,uuid[],jsonb,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Campaign creation RPC grants unsafe';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='whatsapp_channel_assignment_current_member' AND conrelid='public.whatsapp_channel_assignments'::regclass)
+     OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='abax_clear_channel_assignments' AND tgrelid='public.profiles'::regclass) THEN
+    RAISE EXCEPTION 'Current member assignment integrity missing';
+  END IF;
+  IF has_function_privilege('authenticated','public.set_pending_channel_assignment(uuid,uuid,uuid,uuid,boolean)','EXECUTE')
+     OR has_function_privilege('anon','public.set_pending_channel_assignment(uuid,uuid,uuid,uuid,boolean)','EXECUTE')
+     OR NOT has_function_privilege('service_role','public.set_pending_channel_assignment(uuid,uuid,uuid,uuid,boolean)','EXECUTE') THEN
+    RAISE EXCEPTION 'Pending channel assignment RPC privileges unsafe';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='messages'
+      AND column_name='business_phone_number_id' AND is_nullable='YES'
+  ) THEN
+    RAISE EXCEPTION 'Nullable message number identity missing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='pending_message_statuses_number_wamid_status_key' AND conrelid='public.pending_message_statuses'::regclass) THEN
+    RAISE EXCEPTION 'Number-scoped early delivery status uniqueness missing';
+  END IF;
+  IF has_function_privilege('anon','public.install_abax_real_estate_preset(uuid)','EXECUTE') OR NOT has_function_privilege('authenticated','public.install_abax_real_estate_preset(uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'Real estate setup RPC grants unsafe';
+  END IF;
   RAISE NOTICE 'schema verification passed';
 END
 $$;

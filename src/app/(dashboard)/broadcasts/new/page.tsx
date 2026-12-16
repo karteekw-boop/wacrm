@@ -57,6 +57,7 @@ export default function NewBroadcastPage() {
       });
       if (interruption === 'lease_lost') toast.warning(t('toastSendTakenOver'));
       if (interruption === 'lease_error') toast.error(t('toastSendInterrupted'));
+      if (interruption === 'sender_changed') toast.error('Campaign paused: the original WhatsApp sender is no longer connected.');
       router.push(`/broadcasts/${broadcastId}`);
     } catch (err) {
       // Previously swallowed with console.error — the wizard would

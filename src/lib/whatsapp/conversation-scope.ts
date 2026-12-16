@@ -34,13 +34,17 @@ export async function assertConversationInAccount(
   db: SupabaseClient,
   conversationId: string,
   accountId: string,
+  contactId?: string,
 ): Promise<void> {
-  const { data, error } = await db
+  let query = db
     .from('conversations')
     .select('id')
     .eq('id', conversationId)
     .eq('account_id', accountId)
-    .maybeSingle()
+  // A conversation and a contact in the same account can still refer
+  // to different customers. Bind both before any Meta side effect.
+  if (contactId !== undefined) query = query.eq('contact_id', contactId)
+  const { data, error } = await query.maybeSingle()
   if (error) {
     throw new Error(t('send.conversationLookupFailed', { message: error.message }))
   }

@@ -362,7 +362,7 @@ async function processWebhook(
           signer
         )
         for (const status of value.statuses) {
-          await handleStatusUpdate(status, statusAccountId)
+          await handleStatusUpdate(status, statusAccountId, value.metadata?.phone_number_id)
         }
       }
 
@@ -430,6 +430,7 @@ async function processWebhook(
           // the admin who saved the WhatsApp config.
           config.user_id,
           decryptedAccessToken,
+          config.phone_number_id,
           // Default ON: the column is NOT NULL DEFAULT TRUE, but a row
           // read before migration 039 lands would have it undefined,
           // and losing attachments is the failure mode worth avoiding.
@@ -448,7 +449,8 @@ async function handleStatusUpdate(
     recipient_id: string
     errors?: MetaError[]
   },
-  accountId: string | null
+  accountId: string | null,
+  phoneNumberId?: string
 ) {
   // Meta's reason for a failed send (#535). Only read on `failed`; a
   // later non-failed status for the same wamid leaves the error
@@ -469,10 +471,11 @@ async function handleStatusUpdate(
     )
   }
 
-  if (!accountId) return
+  if (!accountId || !phoneNumberId) return
 
   const advancedMessages = await applyMessageStatus(supabaseAdmin(), accountId, {
     wamid: status.id,
+    phoneNumberId,
     status: status.status,
     failure,
     statusAt: metaTimestampToIso(status.timestamp),
@@ -488,6 +491,7 @@ async function handleStatusUpdate(
   //    sent/delivered/read/failed counts automatically.
   await applyBroadcastRecipientStatus(supabaseAdmin(), accountId, {
     whatsappMessageId: status.id,
+    phoneNumberId,
     status: status.status,
     occurredAt: new Date(parseInt(status.timestamp) * 1000).toISOString(),
     failure,
@@ -516,9 +520,9 @@ async function handleStatusUpdate(
  * Runs on a best-effort basis — failures here must not break the
  * main inbound-message flow, so errors are swallowed with a log.
  */
-async function flagBroadcastReplyIfAny(accountId: string, contactId: string) {
+async function flagBroadcastReplyIfAny(accountId: string, contactId: string, phoneNumberId: string) {
   try {
-    await flagBroadcastReply(supabaseAdmin(), accountId, contactId)
+    await flagBroadcastReply(supabaseAdmin(), accountId, contactId, new Date(), phoneNumberId)
   } catch (err) {
     console.error('flagBroadcastReplyIfAny failed:', err)
   }
@@ -531,11 +535,12 @@ async function flagBroadcastReplyIfAny(accountId: string, contactId: string) {
  */
 async function lookupInternalIdByMetaId(
   metaId: string,
-  conversationId: string
+  conversationId: string,
+  phoneNumberId: string
 ): Promise<string | null> {
   const { data, error } = await supabaseAdmin()
     .from('messages')
-    .select('id')
+    .select('id, business_phone_number_id')
     .eq('message_id', metaId)
     .eq('conversation_id', conversationId)
     .maybeSingle()
@@ -543,6 +548,7 @@ async function lookupInternalIdByMetaId(
     console.error('[webhook] lookupInternalIdByMetaId failed:', error.message)
     return null
   }
+  if (data?.business_phone_number_id && data.business_phone_number_id !== phoneNumberId) return null
   return data?.id ?? null
 }
 
@@ -557,14 +563,16 @@ async function lookupInternalIdByMetaId(
 async function handleReaction(
   message: WhatsAppMessage,
   conversationId: string,
-  contactId: string
+  contactId: string,
+  phoneNumberId: string
 ) {
   const reaction = message.reaction
   if (!reaction?.message_id) return
 
   const targetInternalId = await lookupInternalIdByMetaId(
     reaction.message_id,
-    conversationId
+    conversationId,
+    phoneNumberId
   )
   if (!targetInternalId) {
     console.warn(
@@ -617,6 +625,7 @@ async function processMessage(
   // WhatsApp config; the choice is arbitrary post-017 but stable.
   configOwnerUserId: string,
   accessToken: string,
+  phoneNumberId: string,
   // Per-account opt-out for the inbound-media mirror (migration 039).
   // See parseMessageContent for what it turns off.
   mirrorMedia: boolean
@@ -677,7 +686,7 @@ async function processMessage(
   // into `messages`, never bump unread_count, never update last_message_text.
   // Done before parseMessageContent so the media-URL fetch is skipped.
   if (message.type === 'reaction') {
-    await handleReaction(message, conversation.id, contactRecord.id)
+    await handleReaction(message, conversation.id, contactRecord.id, phoneNumberId)
     return
   }
 
@@ -702,7 +711,8 @@ async function processMessage(
   if (message.context?.id) {
     replyToInternalId = await lookupInternalIdByMetaId(
       message.context.id,
-      conversation.id
+      conversation.id,
+      phoneNumberId
     )
     if (!replyToInternalId) {
       console.warn(
@@ -751,6 +761,7 @@ async function processMessage(
       {
         conversation_id: conversation.id,
         sender_type: 'customer',
+        business_phone_number_id: phoneNumberId,
         content_type: contentType,
         content_text: contentText,
         media_url: mediaUrl,
@@ -831,7 +842,7 @@ async function processMessage(
   // If this contact was a recent broadcast recipient, flag the reply
   // so the broadcast's `replied_count` advances (via the aggregate
   // trigger installed in migration 003).
-  await flagBroadcastReplyIfAny(accountId, contactRecord.id)
+  await flagBroadcastReplyIfAny(accountId, contactRecord.id, phoneNumberId)
 
   // ============================================================
   // Flow runner dispatch.

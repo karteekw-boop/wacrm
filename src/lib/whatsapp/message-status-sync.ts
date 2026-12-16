@@ -14,6 +14,7 @@ export interface MessageStatusFailure {
 
 export interface IncomingMessageStatus {
   wamid: string
+  phoneNumberId?: string
   status: string
   failure: MessageStatusFailure | null
   statusAt: string | null
@@ -26,6 +27,7 @@ export interface AdvancedMessage {
 
 interface AccountMessage extends AdvancedMessage {
   status: string
+  business_phone_number_id?: string | null
 }
 
 interface PendingStatusRow {
@@ -41,10 +43,11 @@ async function findAccountMessages(
   db: SupabaseClient,
   accountId: string,
   wamid: string,
+  phoneNumberId?: string,
 ): Promise<AccountMessage[] | null> {
   const { data, error } = await db
     .from('messages')
-    .select('id, conversation_id, status, conversations!inner(account_id)')
+    .select('id, conversation_id, status, business_phone_number_id, conversations!inner(account_id)')
     .eq('message_id', wamid)
     .eq('conversations.account_id', accountId)
 
@@ -52,7 +55,10 @@ async function findAccountMessages(
     console.error('[message-status] message lookup failed:', error.message)
     return null
   }
-  return (data ?? []) as AccountMessage[]
+  const rows = (data ?? []) as AccountMessage[]
+  // Preserve legacy receipts whose number is unknown, but never advance
+  // a known different number. Activation requires strict identity.
+  return phoneNumberId ? rows.filter(row => !row.business_phone_number_id || row.business_phone_number_id === phoneNumberId) : rows
 }
 
 async function advanceMessages(
@@ -95,6 +101,7 @@ async function storePendingStatus(
   const { error } = await db.from('pending_message_statuses').upsert(
     {
       account_id: accountId,
+      business_phone_number_id: incoming.phoneNumberId ?? '',
       wamid: incoming.wamid,
       status: incoming.status,
       error_code: incoming.failure?.code ?? null,
@@ -102,7 +109,7 @@ async function storePendingStatus(
       error_details: incoming.failure?.details ?? null,
       status_at: incoming.statusAt,
     },
-    { onConflict: 'account_id,wamid,status', ignoreDuplicates: true },
+    { onConflict: 'account_id,business_phone_number_id,wamid,status', ignoreDuplicates: true },
   )
   if (error) {
     console.error('[message-status] parking early status failed:', error.message)
@@ -122,14 +129,17 @@ export async function applyPendingMessageStatuses(
   db: SupabaseClient,
   accountId: string,
   wamid: string,
+  phoneNumberId?: string,
 ): Promise<AdvancedMessage[]> {
   if (!wamid) return []
 
-  const { data: pending, error } = await db
+  let pendingQuery = db
     .from('pending_message_statuses')
     .select('status, error_code, error_title, error_details')
     .eq('account_id', accountId)
     .eq('wamid', wamid)
+  if (phoneNumberId) pendingQuery = pendingQuery.eq('business_phone_number_id', phoneNumberId)
+  const { data: pending, error } = await pendingQuery
 
   if (error) {
     console.error('[message-status] early status lookup failed:', error.message)
@@ -138,7 +148,7 @@ export async function applyPendingMessageStatuses(
   const parked = (pending ?? []) as PendingStatusRow[]
   if (parked.length === 0) return []
 
-  const rows = await findAccountMessages(db, accountId, wamid)
+  const rows = await findAccountMessages(db, accountId, wamid, phoneNumberId)
   if (!rows || rows.length === 0) return []
 
   const advanced: AdvancedMessage[] = []
@@ -160,11 +170,13 @@ export async function applyPendingMessageStatuses(
     advanced.push(...(await advanceMessages(db, [row], target, failure)))
   }
 
-  const { error: clearError } = await db
+  let clearQuery = db
     .from('pending_message_statuses')
     .delete()
     .eq('account_id', accountId)
     .eq('wamid', wamid)
+  if (phoneNumberId) clearQuery = clearQuery.eq('business_phone_number_id', phoneNumberId)
+  const { error: clearError } = await clearQuery
   if (clearError) {
     console.error('[message-status] clearing applied early statuses failed:', clearError.message)
   }
@@ -178,12 +190,12 @@ export async function applyMessageStatus(
   incoming: IncomingMessageStatus,
 ): Promise<AdvancedMessage[]> {
   if (!isMessageStatus(incoming.status)) return []
-  const rows = await findAccountMessages(db, accountId, incoming.wamid)
+  const rows = await findAccountMessages(db, accountId, incoming.wamid, incoming.phoneNumberId)
   if (!rows) return []
   if (rows.length > 0) {
     return advanceMessages(db, rows, incoming.status, incoming.failure)
   }
 
   await storePendingStatus(db, accountId, incoming)
-  return applyPendingMessageStatuses(db, accountId, incoming.wamid)
+  return applyPendingMessageStatuses(db, accountId, incoming.wamid, incoming.phoneNumberId)
 }

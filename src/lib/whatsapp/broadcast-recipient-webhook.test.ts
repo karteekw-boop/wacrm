@@ -13,6 +13,7 @@ interface FakeRow {
   sent_at: string | null;
   whatsapp_message_id?: string;
   account_id?: string;
+  sender_phone_number_id?: string;
 }
 
 function makeDb(rows: FakeRow[], options: { failUpdate?: boolean; failLookup?: boolean } = {}) {
@@ -34,7 +35,7 @@ function makeDb(rows: FakeRow[], options: { failUpdate?: boolean; failLookup?: b
               return chain;
             },
             limit: (n: number) =>
-              Promise.resolve({ data: rows.slice(0, n), error: null }),
+              Promise.resolve({ data: rows.filter(r => !latestQuery['broadcasts.sender_phone_number_id'] || r.sender_phone_number_id === latestQuery['broadcasts.sender_phone_number_id']).slice(0, n), error: null }),
             then: (resolve: (result: unknown) => unknown) =>
               resolve(
                 options.failLookup
@@ -46,7 +47,7 @@ function makeDb(rows: FakeRow[], options: { failUpdate?: boolean; failLookup?: b
                             r.whatsapp_message_id === latestQuery.whatsapp_message_id &&
                             (r.account_id ?? 'acc-1') === latestQuery['broadcasts.account_id']
                         )
-                        .map((r) => ({ id: r.id })),
+                        .map((r) => ({ id: r.id, broadcasts: { sender_phone_number_id: r.sender_phone_number_id } })),
                       error: null,
                     }
               ),
@@ -105,6 +106,12 @@ describe('applyBroadcastRecipientStatus', () => {
     failure: null,
   });
 
+  it('does not advance a campaign pinned to a different number', async () => {
+    const rows = [{ id: 'r1', status: 'sent', sent_at: null, whatsapp_message_id: 'wamid.1', sender_phone_number_id: 'other' }];
+    const { db, updates } = makeDb(rows);
+    await expect(applyBroadcastRecipientStatus(db, 'acc-1', { ...event('read'), phoneNumberId: 'primary' })).resolves.toBe('skipped');
+    expect(updates).toHaveLength(0);
+  });
   it('only updates rows whose current status may precede the incoming one', async () => {
     const { db, updates } = makeDb([
       { id: 'r1', status: 'sent', sent_at: null, whatsapp_message_id: 'wamid.1' },
@@ -167,6 +174,15 @@ describe('applyBroadcastRecipientStatus', () => {
       await expect(applyBroadcastRecipientStatus(db, 'acc-1', event('sent'))).resolves.toBe('error');
     }
     error.mockRestore();
+  });
+});
+
+describe('number-specific campaign replies', () => {
+  it('does not infer a reply to an unknown or different sender', async () => {
+    const rows = [{ id: 'other', status: 'sent', sent_at: hoursAgo(1), sender_phone_number_id: 'other' }, { id: 'same', status: 'sent', sent_at: hoursAgo(2), sender_phone_number_id: 'primary' }];
+    const { db } = makeDb(rows);
+    await expect(flagBroadcastReply(db, 'acc-1', 'contact-1', NOW, 'primary')).resolves.toBe('updated');
+    expect(rows.map(r => r.status)).toEqual(['sent', 'replied']);
   });
 });
 

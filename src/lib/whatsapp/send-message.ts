@@ -20,6 +20,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { matchesPrimarySender, PRIMARY_SENDER_MISMATCH } from '@/lib/whatsapp/primary-sender';
 
 import {
   sendTextMessage,
@@ -75,6 +76,8 @@ export class SendMessageError extends Error {
 }
 
 export interface SendMessageParams {
+  /** Explicit Meta sender ID; until cutover, only the current primary is valid. */
+  senderPhoneNumberId?: string;
   conversationId: string;
   messageType: string;
   contentText?: string | null;
@@ -273,6 +276,9 @@ export async function sendMessageToConversation(
     );
   }
 
+  if (!matchesPrimarySender(params.senderPhoneNumberId, config.phone_number_id)) {
+    throw new SendMessageError('sender_unavailable', PRIMARY_SENDER_MISMATCH, 409);
+  }
   const accessToken = decrypt(config.access_token);
 
   // Self-heal legacy CBC ciphertexts. Fire-and-forget; idempotent.
@@ -298,7 +304,7 @@ export async function sendMessageToConversation(
   if (replyToMessageId) {
     const { data: parent, error: parentError } = await db
       .from('messages')
-      .select('message_id, conversation_id')
+      .select('message_id, conversation_id, business_phone_number_id')
       .eq('id', replyToMessageId)
       .eq('conversation_id', conversationId)
       .maybeSingle();
@@ -309,6 +315,9 @@ export async function sendMessageToConversation(
         'reply_to_message_id not found in this conversation',
         400
       );
+    }
+    if (parent.business_phone_number_id && parent.business_phone_number_id !== config.phone_number_id) {
+      throw new SendMessageError('sender_unavailable', 'The quoted message belongs to a different WhatsApp number.', 409);
     }
     if (!parent.message_id) {
       console.warn(
@@ -484,6 +493,7 @@ export async function sendMessageToConversation(
     .from('messages')
     .insert({
       conversation_id: conversationId,
+      business_phone_number_id: config.phone_number_id,
       sender_type: 'agent',
       sender_id: senderId ?? null,
       content_type: messageType,
@@ -511,7 +521,7 @@ export async function sendMessageToConversation(
     );
   }
 
-  await applyPendingMessageStatuses(supabaseAdmin(), accountId, waMessageId);
+  await applyPendingMessageStatuses(supabaseAdmin(), accountId, waMessageId, config.phone_number_id);
 
   const lastMessageText =
     messageType === 'interactive'

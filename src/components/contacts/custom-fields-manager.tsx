@@ -63,6 +63,7 @@ export function CustomFieldsPanel() {
   const [loading, setLoading] = useState(true);
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
+  const [installingPreset, setInstallingPreset] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const fetchFields = useCallback(async () => {
@@ -85,6 +86,19 @@ export function CustomFieldsPanel() {
       fetchFields();
     }
   }, [accountId, fetchFields]);
+
+  async function installRealEstatePreset() {
+    if (!accountId || !user || installingPreset) return;
+    setInstallingPreset(true);
+    try {
+      const { data, error } = await supabase.rpc('install_abax_real_estate_preset', { p_account_id: accountId });
+      if (error) throw error;
+      toast.success(`Real estate setup: ${data?.fields_created ?? 0} fields and ${data?.pipelines_created ?? 0} pipelines added.`);
+      await fetchFields();
+    } catch {
+      toast.error('Could not install the real estate setup.');
+    } finally { setInstallingPreset(false); }
+  }
 
   /** Case-insensitive name clash within the loaded list. */
   function isDuplicate(name: string, exceptId?: string): boolean {
@@ -174,6 +188,13 @@ export function CustomFieldsPanel() {
 
   return (
     <div className="space-y-4">
+      <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2">
+        <p className="text-sm font-semibold">ABAX real estate setup</p>
+        <p className="text-xs text-muted-foreground">Add 12 lead qualification fields and dedicated off-plan, secondary sales and leasing pipelines. Existing fields, pipelines and deals are preserved.</p>
+        <Button variant="outline" size="sm" disabled={installingPreset || !accountId} onClick={() => void installRealEstatePreset()}>
+          {installingPreset ? 'Installing…' : 'Install missing real estate fields and pipelines'}
+        </Button>
+      </div>
       {/* Create */}
       <div className="flex items-center gap-2">
         <Input

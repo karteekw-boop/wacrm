@@ -385,6 +385,7 @@ export function MessageBubble({
   const isAgent = message.sender_type === "agent" || message.sender_type === "bot";
   const time = format(new Date(message.created_at), "HH:mm");
   const failure = isAgent ? failureReason(message) : null;
+  const numberLabel = message.business_phone_number_id ? `WhatsApp number ID: ${message.business_phone_number_id}` : undefined;
 
   // Row alignment + width cap are owned by <MessageActions> so its hover
   // group matches the bubble's content area, not the full row.
@@ -437,6 +438,7 @@ export function MessageBubble({
             </span>
           )}
           <span
+            title={numberLabel}
             className={cn(
               "text-[10px]",
               // Outbound bubbles sit on the primary fill, so the

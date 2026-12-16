@@ -212,7 +212,8 @@ interface CapturedWrites {
 function sendPathDb(
   templateRows: unknown[],
   captured: CapturedWrites,
-  contact: Record<string, unknown> = { id: 'ct-1', phone: '+15551234567' }
+  contact: Record<string, unknown> = { id: 'ct-1', phone: '+15551234567' },
+  parent: Record<string, unknown> | null = null
 ): SupabaseClient {
   const conversation = {
     id: 'cv-1',
@@ -237,7 +238,7 @@ function sendPathDb(
           if (table === 'conversations') captured.conversation = row;
           return builder;
         },
-        maybeSingle: async () => ({ data: null, error: null }),
+        maybeSingle: async () => ({ data: table === 'messages' ? parent : null, error: null }),
         single: async () => {
           if (table === 'conversations') {
             return { data: conversation, error: null };
@@ -271,6 +272,29 @@ const TEMPLATE_ROW = {
 };
 
 describe('sendMessageToConversation — template persistence (#483)', () => {
+  it('rejects a quoted parent belonging to a different business number before sending', async () => {
+    sendTemplateMessage.mockClear();
+    const captured: CapturedWrites = {};
+    const db = sendPathDb([TEMPLATE_ROW], captured, undefined, {
+      message_id: 'wamid.parent', conversation_id: 'cv-1', business_phone_number_id: 'other-number',
+    });
+    await expect(sendMessageToConversation(db, 'acct-1', {
+      conversationId: 'cv-1', messageType: 'template', templateName: 'order_update',
+      replyToMessageId: 'parent-1',
+    })).rejects.toMatchObject({ code: 'sender_unavailable', status: 409 });
+    expect(sendTemplateMessage).not.toHaveBeenCalled();
+    expect(captured.message).toBeUndefined();
+  });
+  it('fails closed if the primary sender changed after selection', async () => {
+    sendTemplateMessage.mockClear();
+    const captured: CapturedWrites = {};
+    await expect(sendMessageToConversation(sendPathDb([TEMPLATE_ROW], captured), 'acct-1', {
+      conversationId: 'cv-1', messageType: 'template', templateName: 'order_update',
+      senderPhoneNumberId: 'old-primary',
+    })).rejects.toMatchObject({ code: 'sender_unavailable', status: 409 });
+    expect(sendTemplateMessage).not.toHaveBeenCalled();
+    expect(captured.message).toBeUndefined();
+  });
   it('stores the substituted body when the caller sends no text', async () => {
     const captured: CapturedWrites = {};
     const result = await sendMessageToConversation(
@@ -306,6 +330,7 @@ describe('sendMessageToConversation — template persistence (#483)', () => {
       senderId: 'user-42',
     });
     expect(captured.message?.sender_id).toBe('user-42');
+    expect(captured.message?.business_phone_number_id).toBe('pn-1');
   });
 
   it('leaves sender_id empty when no teammate is known', async () => {
@@ -526,7 +551,8 @@ describe('sendMessageToConversation — statuses that beat the insert', () => {
     expect(applyPendingMessageStatuses).toHaveBeenCalledWith(
       expect.anything(),
       'acct-1',
-      'wamid.text'
+      'wamid.text',
+      'pn-1'
     );
   });
 });

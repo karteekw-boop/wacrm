@@ -97,6 +97,41 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
+  -- The configured number is pinned by the database, not by a caller.
+  INSERT INTO broadcasts (id, user_id, account_id, name, template_name)
+  VALUES ('b1000000-0000-4000-8000-00000000000a', 'a0000000-0000-4000-8000-000000000001',
+          current_setting('ci.account_a')::uuid, 'sender pin test', 'test_template');
+  IF (SELECT sender_phone_number_id FROM broadcasts WHERE id='b1000000-0000-4000-8000-00000000000a') IS DISTINCT FROM '100000000000001' THEN
+    RAISE EXCEPTION 'Campaign was not pinned to its configured number';
+  END IF;
+  BEGIN
+    UPDATE broadcasts SET sender_phone_number_id='100000000000099' WHERE id='b1000000-0000-4000-8000-00000000000a';
+    RAISE EXCEPTION 'Campaign sender was changed';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO broadcasts (user_id, account_id, name, template_name, sender_phone_number_id)
+    VALUES ('a0000000-0000-4000-8000-000000000001', current_setting('ci.account_a')::uuid, 'forged', 'test_template', '100000000000099');
+    RAISE EXCEPTION 'Campaign accepted a forged sender';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  IF (public.install_abax_real_estate_preset(current_setting('ci.account_a')::uuid)->>'fields_created')::integer <> 12 THEN
+    RAISE EXCEPTION 'Real estate field setup incomplete';
+  END IF;
+  IF (public.install_abax_real_estate_preset(current_setting('ci.account_a')::uuid)->>'pipelines_created')::integer <> 0 THEN
+    RAISE EXCEPTION 'Real estate setup not idempotent';
+  END IF;
+  IF (SELECT count(*) FROM pipelines WHERE account_id=current_setting('ci.account_a')::uuid AND name IN ('Off-plan Sales','Secondary Sales','Leasing')) <> 3 THEN
+    RAISE EXCEPTION 'Real estate pipeline setup incomplete';
+  END IF;
+  IF (SELECT count(*) FROM pipeline_stages s JOIN pipelines p ON p.id=s.pipeline_id WHERE p.account_id=current_setting('ci.account_a')::uuid AND p.name IN ('Off-plan Sales','Secondary Sales','Leasing')) <> 21 THEN
+    RAISE EXCEPTION 'Real estate stages incomplete';
+  END IF;
+  BEGIN
+    PERFORM public.install_abax_real_estate_preset(current_setting('ci.account_b')::uuid);
+    RAISE EXCEPTION 'Foreign workspace setup permitted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
   v_pipeline := public.dashboard_overview(30, 'UTC') -> 'pipeline';
   IF (SELECT (s ->> 'dealCount')::int FROM jsonb_array_elements(v_pipeline -> 'stages') s
       WHERE s ->> 'id' = 'f1000000-0000-4000-8000-00000000000a') <> 0 THEN
@@ -134,4 +169,49 @@ BEGIN
 END;
 $$;
 
+-- Exercise channel assignment invariants in a separate synthetic fixture.
+RESET ROLE;
+INSERT INTO auth.users(id,email) VALUES ('a1000000-0000-4000-8000-000000000003','agent@ci.test');
+DO $$
+DECLARE
+  a uuid := current_setting('ci.account_a')::uuid;
+  b uuid := current_setting('ci.account_b')::uuid;
+  agent uuid := 'a1000000-0000-4000-8000-000000000003';
+  owner_a uuid := 'a0000000-0000-4000-8000-000000000001';
+  owner_b uuid := 'b0000000-0000-4000-8000-000000000002';
+  ch uuid := 'ca000000-0000-4000-8000-000000000001';
+BEGIN
+  UPDATE public.profiles SET account_id=a,account_role='agent' WHERE user_id=agent;
+  INSERT INTO public.whatsapp_channels(id,account_id,phone_number_id,state)
+    VALUES(ch,a,'100000000000088','pending');
+  PERFORM public.set_pending_channel_assignment(a,owner_a,ch,agent,true);
+  IF NOT EXISTS(SELECT 1 FROM public.whatsapp_channel_assignments WHERE channel_id=ch AND user_id=agent) THEN
+    RAISE EXCEPTION 'Assignment was not stored';
+  END IF;
+  BEGIN
+    PERFORM public.set_pending_channel_assignment(a,owner_b,ch,agent,true);
+    RAISE EXCEPTION 'Foreign administrator could change assignments';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO public.whatsapp_channel_assignments(account_id,channel_id,user_id) VALUES(a,ch,owner_b);
+    RAISE EXCEPTION 'Foreign workspace member could be assigned';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  PERFORM public.set_pending_channel_assignment(a,owner_a,ch,agent,false);
+  IF EXISTS(SELECT 1 FROM public.whatsapp_channel_assignments WHERE channel_id=ch AND user_id=agent) THEN
+    RAISE EXCEPTION 'Assignment removal failed';
+  END IF;
+  PERFORM public.set_pending_channel_assignment(a,owner_a,ch,agent,true);
+  UPDATE public.profiles SET account_role='viewer' WHERE user_id=agent;
+  IF EXISTS(SELECT 1 FROM public.whatsapp_channel_assignments WHERE channel_id=ch AND user_id=agent) THEN
+    RAISE EXCEPTION 'Role change retained old channel assignment';
+  END IF;
+  PERFORM public.set_pending_channel_assignment(a,owner_a,ch,agent,true);
+  UPDATE public.profiles SET account_id=b WHERE user_id=agent;
+  IF EXISTS(SELECT 1 FROM public.whatsapp_channel_assignments WHERE channel_id=ch AND user_id=agent) THEN
+    RAISE EXCEPTION 'Workspace move retained old channel assignment';
+  END IF;
+END;
+$$;
 ROLLBACK;

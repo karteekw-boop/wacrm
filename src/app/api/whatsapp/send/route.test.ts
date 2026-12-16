@@ -208,6 +208,20 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
     vi.clearAllMocks()
   })
 
+  it('refuses a pending or wrong sender before creating a conversation or sending', async () => {
+    const res = await postContactTemplate({ sender_phone_number_id: 'OTHER-NUMBER' })
+    expect(res.status).toBe(409)
+    expect(conversationInserts).toHaveLength(0)
+    expect(messageInserts).toHaveLength(0)
+    expect(sendTemplateMessage).not.toHaveBeenCalled()
+  })
+
+  it('accepts an explicitly selected current primary sender', async () => {
+    const res = await postContactTemplate({ sender_phone_number_id: 'PNID-1' })
+    expect(res.status).toBe(200)
+    expect(sendTemplateMessage).toHaveBeenCalledTimes(1)
+  })
+
   it('creates a conversation for a contact with none, then sends the template', async () => {
     const res = await postContactTemplate()
     const json = await res.json()
