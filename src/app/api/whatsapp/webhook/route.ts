@@ -532,11 +532,12 @@ async function flagBroadcastReplyIfAny(accountId: string, contactId: string) {
  */
 async function lookupInternalIdByMetaId(
   metaId: string,
-  conversationId: string
+  conversationId: string,
+  phoneNumberId: string
 ): Promise<string | null> {
   const { data, error } = await supabaseAdmin()
     .from('messages')
-    .select('id')
+    .select('id, business_phone_number_id')
     .eq('message_id', metaId)
     .eq('conversation_id', conversationId)
     .maybeSingle()
@@ -544,6 +545,7 @@ async function lookupInternalIdByMetaId(
     console.error('[webhook] lookupInternalIdByMetaId failed:', error.message)
     return null
   }
+  if (data?.business_phone_number_id && data.business_phone_number_id !== phoneNumberId) return null
   return data?.id ?? null
 }
 
@@ -558,14 +560,16 @@ async function lookupInternalIdByMetaId(
 async function handleReaction(
   message: WhatsAppMessage,
   conversationId: string,
-  contactId: string
+  contactId: string,
+  phoneNumberId: string
 ) {
   const reaction = message.reaction
   if (!reaction?.message_id) return
 
   const targetInternalId = await lookupInternalIdByMetaId(
     reaction.message_id,
-    conversationId
+    conversationId,
+    phoneNumberId
   )
   if (!targetInternalId) {
     console.warn(
@@ -679,7 +683,7 @@ async function processMessage(
   // into `messages`, never bump unread_count, never update last_message_text.
   // Done before parseMessageContent so the media-URL fetch is skipped.
   if (message.type === 'reaction') {
-    await handleReaction(message, conversation.id, contactRecord.id)
+    await handleReaction(message, conversation.id, contactRecord.id, phoneNumberId)
     return
   }
 
@@ -704,7 +708,8 @@ async function processMessage(
   if (message.context?.id) {
     replyToInternalId = await lookupInternalIdByMetaId(
       message.context.id,
-      conversation.id
+      conversation.id,
+      phoneNumberId
     )
     if (!replyToInternalId) {
       console.warn(

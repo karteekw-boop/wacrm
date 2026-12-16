@@ -15,7 +15,7 @@ const h = vi.hoisted(() => ({
     firstInboundUnclaimed: true,
     firstInboundClaims: 0,
     /** Row `lookupInternalIdByMetaId` resolves for a `context.id`. */
-    replyContextParent: null as { id: string } | null,
+    replyContextParent: null as { id: string; business_phone_number_id?: string | null } | null,
     conversation: { id: 'conv-1', unread_count: 0, account_id: 'acc-1' },
     upsertCalls: [] as { row: Record<string, unknown>; options: unknown }[],
     rpcCalls: [] as { name: string; args: Record<string, unknown> }[],
@@ -71,6 +71,7 @@ vi.mock('@supabase/supabase-js', () => ({
                     {
                       id: 'cfg-1',
                       account_id: 'acc-1',
+                      phone_number_id: 'pn-1',
                       user_id: 'user-1',
                       access_token: 'enc',
                       registered_at: h.state.configRegisteredAt,
@@ -503,6 +504,18 @@ describe('inbound webhook: atomic unread bump (#369)', () => {
       name: 'bump_conversation_on_inbound',
       args: { p_conversation_id: 'conv-1' },
     })
+  })
+})
+
+describe('inbound webhook: business number attribution', () => {
+  it('records the configured number on a signed inbound delivery', async () => {
+    await runWebhook()
+    expect(h.state.upsertCalls[0].row.business_phone_number_id).toBe('pn-1')
+  })
+  it.each(['pn-1', 'other-number', null])('scopes quoted parents with known number identity: %s', async (number) => {
+    h.state.replyContextParent = { id: 'parent-1', business_phone_number_id: number }
+    await runWebhook({ ...TEXT_MESSAGE, context: { id: 'wamid.parent' } })
+    expect(h.state.upsertCalls[0].row.reply_to_message_id).toBe(number === 'other-number' ? null : 'parent-1')
   })
 })
 
