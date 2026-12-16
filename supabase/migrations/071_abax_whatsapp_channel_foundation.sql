@@ -204,3 +204,73 @@ $$;
 ALTER FUNCTION public.redeem_invitation(TEXT) OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.redeem_invitation(TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.redeem_invitation(TEXT) TO authenticated;
+
+-- Pending assignments must always belong to a current workspace member.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_profiles_account_user
+  ON public.profiles(account_id,user_id);
+ALTER TABLE public.whatsapp_channel_assignments
+  ADD CONSTRAINT whatsapp_channel_assignment_current_member
+  FOREIGN KEY (account_id,user_id) REFERENCES public.profiles(account_id,user_id)
+  ON DELETE CASCADE;
+
+-- Account membership operations already run through privileged RPCs.
+-- Revoke stale assignments before a member moves or changes role, so
+-- a later return to the workspace cannot silently restore old access.
+CREATE OR REPLACE FUNCTION public.abax_clear_channel_assignments_on_membership_change()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog AS $$
+BEGIN
+  IF NEW.account_id IS DISTINCT FROM OLD.account_id
+     OR NEW.user_id IS DISTINCT FROM OLD.user_id
+     OR NEW.account_role IS DISTINCT FROM OLD.account_role THEN
+    DELETE FROM public.whatsapp_channel_assignments
+    WHERE account_id = OLD.account_id AND user_id = OLD.user_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.abax_clear_channel_assignments_on_membership_change() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS abax_clear_channel_assignments ON public.profiles;
+CREATE TRIGGER abax_clear_channel_assignments
+  BEFORE UPDATE OF account_id,user_id,account_role ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.abax_clear_channel_assignments_on_membership_change();
+
+-- Server-only. Check the administrator and target again under row locks
+-- rather than trusting stale request context. Pending assignment is not
+-- authorization to send or read messages.
+CREATE OR REPLACE FUNCTION public.set_pending_channel_assignment(
+  p_account_id uuid, p_actor_user_id uuid, p_channel_id uuid,
+  p_member_user_id uuid, p_assigned boolean
+) RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog AS $$
+BEGIN
+  IF p_assigned IS NULL THEN
+    RAISE EXCEPTION 'Assignment state required' USING ERRCODE = '22023';
+  END IF;
+  PERFORM 1 FROM public.profiles
+    WHERE user_id IN (p_actor_user_id,p_member_user_id)
+    ORDER BY user_id FOR UPDATE;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles WHERE user_id=p_actor_user_id
+    AND account_id=p_account_id AND account_role IN ('admin','owner')
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.profiles WHERE user_id=p_member_user_id
+    AND account_id=p_account_id AND account_role IN ('agent','viewer')
+  ) THEN
+    RAISE EXCEPTION 'Assignment not permitted' USING ERRCODE = '42501';
+  END IF;
+  PERFORM 1 FROM public.whatsapp_channels WHERE id=p_channel_id
+    AND account_id=p_account_id AND state='pending' AND NOT is_primary FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Pending number not found' USING ERRCODE = 'P0002';
+  END IF;
+  IF p_assigned THEN
+    INSERT INTO public.whatsapp_channel_assignments(account_id,channel_id,user_id)
+    VALUES(p_account_id,p_channel_id,p_member_user_id) ON CONFLICT DO NOTHING;
+  ELSE
+    DELETE FROM public.whatsapp_channel_assignments
+    WHERE account_id=p_account_id AND channel_id=p_channel_id AND user_id=p_member_user_id;
+  END IF;
+  RETURN p_assigned;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.set_pending_channel_assignment(uuid,uuid,uuid,uuid,boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_pending_channel_assignment(uuid,uuid,uuid,uuid,boolean) TO service_role;

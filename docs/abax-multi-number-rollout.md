@@ -24,3 +24,6 @@ Dashboard and public API message/campaign creation accept optional `sender_phone
 
 ## Campaign sender pin (072)
 New campaigns are pinned by a database trigger to the configured primary and cannot change sender or workspace. API creation holds a shared lock on the configuration during the existing atomic campaign/recipient insertion. Browser batches use the original sender and stop on a sender mismatch. Resume refuses campaigns whose original sender is unknown or is no longer the primary, before updating any recipient. Historical campaigns are not backfilled: original number provenance is unknown. Review legacy campaigns separately; do not resume overdue work automatically. Secondary routing and channel-specific templates remain disabled.
+
+## Planned employee assignments
+Admins may record intended agent/viewer access per pending number. A service-only RPC revalidates current administrator and employee membership under row locks; composite foreign keys prevent cross-workspace assignment. Role changes, membership moves and profile deletion clear old assignments. These are planned assignments only; existing employee access and active sender behavior remain unchanged until channel-specific RLS, realtime, API, media and routing enforcement are complete.

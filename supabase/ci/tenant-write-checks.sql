@@ -152,4 +152,49 @@ BEGIN
 END;
 $$;
 
+-- Exercise channel assignment invariants in a separate synthetic fixture.
+RESET ROLE;
+INSERT INTO auth.users(id,email) VALUES ('a1000000-0000-4000-8000-000000000003','agent@ci.test');
+DO $
+DECLARE
+  a uuid := current_setting('ci.account_a')::uuid;
+  b uuid := current_setting('ci.account_b')::uuid;
+  agent uuid := 'a1000000-0000-4000-8000-000000000003';
+  owner_a uuid := 'a0000000-0000-4000-8000-000000000001';
+  owner_b uuid := 'b0000000-0000-4000-8000-000000000002';
+  ch uuid := 'ca000000-0000-4000-8000-000000000001';
+BEGIN
+  UPDATE public.profiles SET account_id=a,account_role='agent' WHERE user_id=agent;
+  INSERT INTO public.whatsapp_channels(id,account_id,phone_number_id,state)
+    VALUES(ch,a,'100000000000088','pending');
+  PERFORM public.set_pending_channel_assignment(a,owner_a,ch,agent,true);
+  IF NOT EXISTS(SELECT 1 FROM public.whatsapp_channel_assignments WHERE channel_id=ch AND user_id=agent) THEN
+    RAISE EXCEPTION 'Assignment was not stored';
+  END IF;
+  BEGIN
+    PERFORM public.set_pending_channel_assignment(a,owner_b,ch,agent,true);
+    RAISE EXCEPTION 'Foreign administrator could change assignments';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO public.whatsapp_channel_assignments(account_id,channel_id,user_id) VALUES(a,ch,owner_b);
+    RAISE EXCEPTION 'Foreign workspace member could be assigned';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  PERFORM public.set_pending_channel_assignment(a,owner_a,ch,agent,false);
+  IF EXISTS(SELECT 1 FROM public.whatsapp_channel_assignments WHERE channel_id=ch AND user_id=agent) THEN
+    RAISE EXCEPTION 'Assignment removal failed';
+  END IF;
+  PERFORM public.set_pending_channel_assignment(a,owner_a,ch,agent,true);
+  UPDATE public.profiles SET account_role='viewer' WHERE user_id=agent;
+  IF EXISTS(SELECT 1 FROM public.whatsapp_channel_assignments WHERE channel_id=ch AND user_id=agent) THEN
+    RAISE EXCEPTION 'Role change retained old channel assignment';
+  END IF;
+  PERFORM public.set_pending_channel_assignment(a,owner_a,ch,agent,true);
+  UPDATE public.profiles SET account_id=b WHERE user_id=agent;
+  IF EXISTS(SELECT 1 FROM public.whatsapp_channel_assignments WHERE channel_id=ch AND user_id=agent) THEN
+    RAISE EXCEPTION 'Workspace move retained old channel assignment';
+  END IF;
+END;
+$;
 ROLLBACK;

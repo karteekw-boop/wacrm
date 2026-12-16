@@ -275,6 +275,15 @@ BEGIN
      OR NOT has_function_privilege('service_role', 'public.create_broadcast_with_sender(uuid,uuid,text,text,text,integer,uuid[],jsonb,text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Campaign creation RPC grants unsafe';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='whatsapp_channel_assignment_current_member' AND conrelid='public.whatsapp_channel_assignments'::regclass)
+     OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='abax_clear_channel_assignments' AND tgrelid='public.profiles'::regclass) THEN
+    RAISE EXCEPTION 'Current member assignment integrity missing';
+  END IF;
+  IF has_function_privilege('authenticated','public.set_pending_channel_assignment(uuid,uuid,uuid,uuid,boolean)','EXECUTE')
+     OR has_function_privilege('anon','public.set_pending_channel_assignment(uuid,uuid,uuid,uuid,boolean)','EXECUTE')
+     OR NOT has_function_privilege('service_role','public.set_pending_channel_assignment(uuid,uuid,uuid,uuid,boolean)','EXECUTE') THEN
+    RAISE EXCEPTION 'Pending channel assignment RPC privileges unsafe';
+  END IF;
   RAISE NOTICE 'schema verification passed';
 END
 $$;

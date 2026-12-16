@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/hooks/use-auth'
+import { PendingChannelAssignments } from './pending-channel-assignments'
 
 type Inventory = {
   primary: { phone_number_id: string; waba_id: string | null; status: string } | null
@@ -70,6 +71,7 @@ export function WhatsAppChannelInventory() {
               <div key={channel.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
                 <div className="min-w-0"><p className="font-medium">{channel.display_name}</p><p className="break-all text-sm text-muted-foreground">Meta ID: {channel.phone_number_id} · Pending verification</p></div>
                 <Button variant="outline" size="sm" disabled={busy} onClick={() => void change('DELETE', channel.id)}>Remove draft</Button>
+                <PendingChannelAssignments channelId={channel.id} />
               </div>
             ))}
             <form className="space-y-3" onSubmit={event => { event.preventDefault(); void change('POST') }}>
