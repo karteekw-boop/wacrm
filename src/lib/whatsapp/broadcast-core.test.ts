@@ -159,6 +159,11 @@ describe('createBroadcast recipient validation (#586)', () => {
 });
 
 describe('createBroadcast atomicity (#370)', () => {
+  it('does not create a campaign using an unavailable sender', async () => {
+    const { db, calls } = makeDb({ data: [], error: null });
+    await expect(createBroadcast(db, 'acc', 'user', { templateName: 'promo', senderPhoneNumberId: 'other', recipients: [{ to: '+14155550123' }] })).rejects.toMatchObject({ code: 'sender_unavailable', status: 409 });
+    expect(calls.rpc).toHaveLength(0);
+  });
   it('creates parent + recipients through the atomic RPC, never a bare parent insert', async () => {
     const { db, calls } = makeDb({
       data: [{ broadcast_id: 'b-1', recipient_id: 'r-1', contact_id: 'c1' }],
@@ -171,7 +176,8 @@ describe('createBroadcast atomicity (#370)', () => {
     });
 
     expect(calls.rpc).toHaveLength(1);
-    expect(calls.rpc[0].name).toBe('create_broadcast_with_recipients');
+    expect(calls.rpc[0].name).toBe('create_broadcast_with_sender');
+    expect(calls.rpc[0].args).toMatchObject({ p_sender_phone_number_id: 'pn-1' });
     expect(calls.usedDirectInsert).toBe(0);
     expect(plan.broadcastId).toBe('b-1');
     expect(plan.planned).toEqual([

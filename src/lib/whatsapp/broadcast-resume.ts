@@ -144,13 +144,35 @@ export async function planBroadcastResume(
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
-    .select('id, template_name, template_language')
+    .select('id, template_name, template_language, sender_phone_number_id')
     .eq('id', broadcastId)
     .eq('account_id', accountId)
     .maybeSingle();
 
   if (bcError || !broadcast) {
     throw new BroadcastError('not_found', 'Broadcast not found', 404);
+  }
+
+  // A historical campaign without verified sender provenance must be reviewed.
+  // Check before scanning or updating recipient rows.
+  if (!broadcast.sender_phone_number_id) {
+    throw new BroadcastError('sender_unknown', 'Original campaign sender is unknown. Review the campaign before resending.', 409);
+  }
+  const { data: config, error: configError } = await db
+    .from('whatsapp_config')
+    .select('*')
+    .eq('account_id', accountId)
+    .single();
+  if (configError || !config) {
+    throw new BroadcastError(
+      'whatsapp_not_configured',
+      'WhatsApp not configured. Please set up your WhatsApp integration first.',
+      400
+    );
+  }
+
+  if (broadcast.sender_phone_number_id !== config.phone_number_id) {
+    throw new BroadcastError('sender_unavailable', 'The original campaign sender is no longer connected. Resume blocked to prevent sending from another number.', 409);
   }
 
   const statuses = scopeStatuses(scope);
@@ -221,19 +243,6 @@ export async function planBroadcastResume(
       scope === 'failed'
         ? 'This broadcast has no failed recipients to retry'
         : 'This broadcast has no recipients left to send',
-      400
-    );
-  }
-
-  const { data: config, error: configError } = await db
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', accountId)
-    .single();
-  if (configError || !config) {
-    throw new BroadcastError(
-      'whatsapp_not_configured',
-      'WhatsApp not configured. Please set up your WhatsApp integration first.',
       400
     );
   }

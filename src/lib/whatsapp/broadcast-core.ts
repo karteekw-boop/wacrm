@@ -212,7 +212,7 @@ export async function createBroadcast(
   // delivery plan (issue #370). The function body is atomic, so a recipient
   // failure now rolls the parent back and nothing orphaned survives.
   const { data: createdRows, error: createErr } = await db.rpc(
-    'create_broadcast_with_recipients',
+    'create_broadcast_with_sender',
     {
       p_account_id: accountId,
       p_user_id: auditUserId,
@@ -224,8 +224,12 @@ export async function createBroadcast(
       // Frozen per-recipient params (migration 038) — without them a
       // resume of this broadcast has no way to reconstruct {{1}}.
       p_template_params: deduped.map((r) => r.params),
+      p_sender_phone_number_id: config.phone_number_id,
     }
   );
+  if (createErr?.code === '23514') {
+    throw new BroadcastError('sender_unavailable', PRIMARY_SENDER_MISMATCH, 409);
+  }
   if (createErr || !createdRows || createdRows.length === 0) {
     console.error('[broadcast-core] create broadcast error:', createErr);
     throw new BroadcastError('internal', 'Failed to create broadcast', 500);

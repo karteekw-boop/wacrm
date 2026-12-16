@@ -200,6 +200,7 @@ const BROADCAST = {
   id: 'bc-1',
   template_name: 'order_update',
   template_language: 'en_US',
+  sender_phone_number_id: 'pn-1',
 };
 
 const CONFIG = { phone_number_id: 'pn-1', access_token: 'tok' };
@@ -217,6 +218,12 @@ function recipient(
 }
 
 describe('planBroadcastResume', () => {
+  it.each([null, 'previous-number'])('blocks unknown or changed original sender: %s', async (sender) => {
+    const writes: PlanWrites = {};
+    await expect(planBroadcastResume(planDb({ broadcast: { ...BROADCAST, sender_phone_number_id: sender }, config: CONFIG, recipients: [recipient('r1', '+15551234567')] }, writes), 'acct-1', 'bc-1', 'pending')).rejects.toMatchObject({ status: 409 });
+    expect(writes.statusFilter).toBeUndefined();
+    expect(writes.failedUpdate).toBeUndefined();
+  });
   it('plans the outstanding recipients with their frozen params', async () => {
     const writes: PlanWrites = {};
     const { plan, remaining, unsendable } = await planBroadcastResume(

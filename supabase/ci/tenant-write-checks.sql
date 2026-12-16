@@ -97,6 +97,24 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
+  -- The configured number is pinned by the database, not by a caller.
+  INSERT INTO broadcasts (id, user_id, account_id, name, template_name)
+  VALUES ('b1000000-0000-4000-8000-00000000000a', 'a0000000-0000-4000-8000-000000000001',
+          current_setting('ci.account_a')::uuid, 'sender pin test', 'test_template');
+  IF (SELECT sender_phone_number_id FROM broadcasts WHERE id='b1000000-0000-4000-8000-00000000000a') IS DISTINCT FROM '100000000000001' THEN
+    RAISE EXCEPTION 'Campaign was not pinned to its configured number';
+  END IF;
+  BEGIN
+    UPDATE broadcasts SET sender_phone_number_id='100000000000099' WHERE id='b1000000-0000-4000-8000-00000000000a';
+    RAISE EXCEPTION 'Campaign sender was changed';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO broadcasts (user_id, account_id, name, template_name, sender_phone_number_id)
+    VALUES ('a0000000-0000-4000-8000-000000000001', current_setting('ci.account_a')::uuid, 'forged', 'test_template', '100000000000099');
+    RAISE EXCEPTION 'Campaign accepted a forged sender';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
   v_pipeline := public.dashboard_overview(30, 'UTC') -> 'pipeline';
   IF (SELECT (s ->> 'dealCount')::int FROM jsonb_array_elements(v_pipeline -> 'stages') s
       WHERE s ->> 'id' = 'f1000000-0000-4000-8000-00000000000a') <> 0 THEN

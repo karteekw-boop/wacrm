@@ -54,7 +54,7 @@ interface BroadcastPayload {
   headerMediaUrl?: string;
 }
 
-export type BroadcastSendInterruption = 'lease_lost' | 'lease_error';
+export type BroadcastSendInterruption = 'lease_lost' | 'lease_error' | 'sender_changed';
 
 export interface BroadcastSendOutcome {
   broadcastId: string;
@@ -313,6 +313,14 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         throw new Error(t('notLinkedToAccount'));
       }
 
+      // Freeze the selected primary before any campaign data is created.
+      const { data: sender, error: senderError } = await supabase.from('whatsapp_config')
+        .select('phone_number_id, status').eq('account_id', accountId).maybeSingle();
+      if (senderError || !sender?.phone_number_id || sender.status !== 'connected') {
+        throw new Error('Connect a WhatsApp number before starting a campaign.');
+      }
+      const senderPhoneNumberId = sender.phone_number_id;
+
       // ── Step 1: Resolve audience contacts ─────────────────────────
       setProgress(5);
       const contacts = await resolveAudience(payload.audience);
@@ -328,6 +336,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         .insert({
           user_id: user.id,
           account_id: accountId,
+          sender_phone_number_id: senderPhoneNumberId,
           name: payload.name,
           template_name: payload.template.name,
           template_language: payload.template.language ?? 'en_US',
@@ -493,6 +502,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 recipients: apiRecipients,
+                sender_phone_number_id: senderPhoneNumberId,
                 template_name: payload.template.name,
                 template_language: payload.template.language ?? 'en_US',
               }),
@@ -500,6 +510,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
 
             data = await res.json();
             if (res.ok) break;
+            if (res.status === 409) throw new DeliveryLeaseInterrupted('sender_changed');
 
             const retryIn =
               attempt < BATCH_SEND_ATTEMPTS

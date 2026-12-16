@@ -267,6 +267,14 @@ BEGIN
     RAISE EXCEPTION 'Client access to unfinished channel registry is enabled';
   END IF;
 
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'abax_pin_broadcast_sender' AND tgrelid = 'public.broadcasts'::regclass) THEN
+    RAISE EXCEPTION 'Campaign sender pin trigger missing';
+  END IF;
+  IF has_function_privilege('authenticated', 'public.create_broadcast_with_sender(uuid,uuid,text,text,text,integer,uuid[],jsonb,text)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.create_broadcast_with_sender(uuid,uuid,text,text,text,integer,uuid[],jsonb,text)', 'EXECUTE')
+     OR NOT has_function_privilege('service_role', 'public.create_broadcast_with_sender(uuid,uuid,text,text,text,integer,uuid[],jsonb,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Campaign creation RPC grants unsafe';
+  END IF;
   RAISE NOTICE 'schema verification passed';
 END
 $$;
